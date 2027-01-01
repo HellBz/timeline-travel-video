@@ -75,6 +75,27 @@ test('demo data yields four separate trips through the regular pipeline', () => 
   assert.ok([...plan.values()].every((p) => !p.conflict));
 });
 
+test('keeps the marker on screen until a trip ends, even if the next one starts far away', () => {
+  const lisbon = [38.72, -9.14], evora = [38.57, -7.91], berlin = [52.52, 13.4], munich = [48.14, 11.58];
+  const leg = (a, b) => ({ line: [a, b], lengths: [0, hav(a, b)], geo: hav(a, b), km: hav(a, b) });
+  for (const seconds of [1, 3, 8]) {
+    let at = 1.2;
+    const slots = [[berlin, lisbon], [lisbon, evora], [berlin, munich]].map(([a, b]) => {
+      const lines = [leg(a, b), leg(b, a)];
+      return { start: at, end: (at += seconds), lead: Math.min(1.1, seconds * 0.28), km: 2 * lines[0].km, lines };
+    });
+    for (const strength of [0, 1, 3.6]) {
+      const camera = planCamera(slots, { duration: at + 3.2, endSeconds: 3.2, strength });
+      for (const slot of slots) for (let t = slot.start + slot.lead; t < slot.end; t += 1 / 30) {
+        const { center, zoom } = camera(t), size = 512 * 2 ** zoom;
+        const c = merc(center), p = merc(routePoint(slot.lines, slot.km * tripProgress(slot, t)));
+        const x = 540 + (p[0] - c[0]) * size, y = 960 + (p[1] - c[1]) * size;
+        assert.ok(x > 60 && x < 1020 && y > 340 && y < 1680, `marker at ${x}, ${y} (t=${t}, seconds=${seconds}, strength=${strength})`);
+      }
+    }
+  }
+});
+
 test('keeps the marker on screen and zooms calmly', () => {
   const data = parseTimeline(demoTimeline(), 'Demo');
   const trips = buildTrips(detectTrips(data, suggestHome([data]), { city: (p) => ({ name: String(p), p }) }));

@@ -280,6 +280,11 @@ export class TravelRenderer {
       if (state.active === slot) {
         const target = slot.trip.km * state.progress;
         let km = 0;
+        const first = slot.line.lines[0];
+        if (first) {
+          currentHead = this.project(first.line[0]);
+          currentMode = first.mode;
+        }
         for (const line of slot.line.lines) {
           const f = Math.max(0, Math.min(1, (target - km) / (line.km || 0.001)));
           if (f > 0) {
