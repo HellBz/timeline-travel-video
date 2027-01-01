@@ -94,8 +94,11 @@ export function planCamera(slots, { duration, endSeconds, strength = 1 }) {
     return glide(i ? trips[i - 1](slots[i - 1].end) : overview, trips[i](go), (t - begin) / (go - begin));
   };
   const views = Array.from({ length: Math.ceil(duration * FPS) + 1 }, (_, i) => raw(i / FPS));
-  const radius = Math.round((SMOOTH_SECONDS * FPS) / 2);
+  const maxRadius = Math.round((SMOOTH_SECONDS * FPS) / 2);
+  // Smoothing across these moments would pull in the neighbouring trip and push the marker off screen.
+  const cuts = slots.flatMap((s) => [(s.start + s.lead) * FPS, s.end * FPS]);
   const smooth = (list) => list.map((_, i) => {
+    const radius = Math.min(maxRadius, ...cuts.map((cut) => Math.floor(Math.abs(i - cut))));
     const sum = [0, 0, 0];
     for (let j = -radius; j <= radius; j++) {
       const view = list[Math.max(0, Math.min(list.length - 1, i + j))];
