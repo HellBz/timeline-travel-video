@@ -1,10 +1,14 @@
 # Travel Timeline
 
-Creates a vertical travel video (9:16, MP4) from Google Maps Timeline exports, right in the browser.
+Creates a travel video (9:16 or 16:9, MP4) from Google Maps Timeline exports, right in the browser.
 The interface and video are available in German and English and default to the browser language (texts in `src/i18n.js`).
 The location file stays on the device; only map tiles are loaded from the internet.
 
 Online: https://hellbz.github.io/timeline-travel-video/
+
+[![Travel Timeline editor: the demo trips in the live preview](docs/screenshot.jpg)](https://hellbz.github.io/timeline-travel-video/)
+
+*Click the screenshot to open the live version.*
 
 The home page plays a demo with invented trips (`src/demo.js`). "Show demo" opens it in the editor.
 
