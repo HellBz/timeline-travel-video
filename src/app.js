@@ -2,7 +2,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import { dayOf, hav, mergeFiles, parseTimeline, planDays } from './core.js';
 import { buildTrips, cityNamer, detectTrips, suggestHome } from './trips.js';
-import { MAPS, TravelRenderer } from './renderer.js';
+import { FONTS, MAPS, TravelRenderer } from './renderer.js';
 import { exportMp4 } from './exporter.js';
 
 const app = document.querySelector('#app');
@@ -51,6 +51,12 @@ app.innerHTML = `
           <div id="trips"></div>
         </div>
         <div class="section">
+          <label for="title">Titel im Video</label>
+          <input id="title" maxlength="60" autocomplete="off" placeholder="Ohne Titel">
+          <div class="field"><span>Schriftart</span><select id="font">${Object.entries(FONTS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+          <label class="check"><input type="checkbox" id="font-all"><span>Schriftart für alle Texte im Video</span></label>
+        </div>
+        <div class="section">
           <label>Kartenstil</label>
           <div class="map-grid" id="map-grid"></div>
         </div>
@@ -87,7 +93,7 @@ const $ = (s) => document.querySelector(s);
 const state = {
   files: [], plan: new Map(), choice: {}, confirmed: {}, places: [], namer: null,
   home: null, homeRadius: 1.5, homeName: '', chunks: [], edits: { own: {}, hidden: {}, name: {}, color: {}, mode: {}, join: {}, labels: {}, placeName: {}, placeHidden: {} },
-  trips: [], map: 'satellite', playing: false, customDates: false, openPlaces: {},
+  trips: [], title: null, map: 'satellite', playing: false, customDates: false, openPlaces: {},
 };
 
 let renderer;
@@ -95,12 +101,11 @@ let rebuildTimer;
 let playStart = 0;
 let playAt = 0;
 
-async function start() {
-  state.places = await fetch('places.json').then((r) => r.json());
-  state.namer = cityNamer(state.places);
-  $('#places').innerHTML = state.places.slice(0, 12000).map((p) => `<option value="${esc(p[0])}"></option>`).join('');
-  bind();
-}
+const placesReady = fetch('places.json').then((r) => r.json()).then((places) => {
+  state.places = places;
+  state.namer = cityNamer(places);
+  $('#places').innerHTML = places.slice(0, 12000).map((p) => `<option value="${esc(p[0])}"></option>`).join('');
+});
 
 function bind() {
   $('#files').addEventListener('change', (e) => loadFiles(e.target.files));
@@ -112,7 +117,8 @@ function bind() {
   $('#custom-dates').onclick = () => { state.customDates = !state.customDates; $('#dates').classList.toggle('hidden', !state.customDates); rebuild(); };
   for (const id of ['year', 'from', 'to']) $('#' + id).addEventListener('change', rebuild);
   $('#home').addEventListener('change', chooseHome);
-  for (const id of ['marker', 'camera', 'zoom', 'duration', 'labels', 'attribution', 'privacy', 'mode-summary']) $('#' + id).addEventListener('input', scheduleRender);
+  $('#title').addEventListener('input', () => { state.title = $('#title').value.trim(); });
+  for (const id of ['title', 'font', 'font-all', 'marker', 'camera', 'zoom', 'duration', 'labels', 'attribution', 'privacy', 'mode-summary']) $('#' + id).addEventListener('input', scheduleRender);
   $('#confirm-suggestions').onclick = () => {
     const [from, to] = period();
     for (const [day, plan] of state.plan) if (day >= from && day <= to && plan.conflict) state.confirmed[day] = true;
@@ -143,6 +149,7 @@ async function loadFiles(fileList) {
       return null;
     }
   }));
+  await placesReady;
   state.files.push(...results.filter(Boolean));
   if (!state.files.length) return;
   state.plan = planDays(state.files);
@@ -266,8 +273,12 @@ async function updateRenderer() {
   state.trips = buildTrips(state.chunks, state.edits);
   const trips = state.trips.filter((t) => !t.hidden);
   const camera = { quiet: 0, normal: 1, dynamic: 1.8 }[$('#camera').value];
+  const titleFont = $('#font').value;
+  const textFont = $('#font-all').checked ? titleFont : 'Inter';
+  await Promise.all([titleFont, textFont].map((f) => document.fonts.load(`50px ${f}`)));
+  if (state.title === null) $('#title').value = `Meine Reise-Timeline ${period()[0].slice(0, 4)}`;
   renderer.configure(trips, {
-    title: `Meine Reise-Timeline ${period()[0].slice(0, 4)}`,
+    title: state.title ?? $('#title').value, titleFont, textFont,
     home: state.home, marker: $('#marker').value, camera,
     zoom: +$('#zoom').value * camera, duration: $('#duration').value,
     privacy: $('#privacy').checked, modes: $('#mode-summary').checked,
@@ -367,4 +378,4 @@ function esc(s) {
   return String(s).replace(/[&<>"']/g, (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[x]);
 }
 
-start();
+bind();

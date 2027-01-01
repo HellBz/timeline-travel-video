@@ -7,6 +7,14 @@ import { hav } from './core.js';
 
 const asset = (file) => new URL(file, document.baseURI).href;
 
+export const FONTS = {
+  TravelSerif: 'Klassisch (Serif)',
+  Inter: 'Modern (Inter)',
+  Poppins: 'Rund & fett (Poppins)',
+  BebasNeue: 'Plakat (Bebas Neue)',
+  Pacifico: 'Handschrift (Pacifico)',
+};
+
 export const MAPS = {
   satellite: {
     label: 'Satellit', note: 'EOX Sentinel-2', attribution: 'Sentinel-2 cloudless 2016 · EOX IT Services GmbH · s2maps.eu · CC BY 4.0',
@@ -112,7 +120,7 @@ export class TravelRenderer {
 
   configure(trips, options = {}) {
     this.options = {
-      title: 'Meine Reise-Timeline', marker: 'point', camera: 'normal',
+      title: 'Meine Reise-Timeline', titleFont: 'TravelSerif', textFont: 'Inter', marker: 'point', camera: 'normal',
       zoom: 1, duration: 'auto', privacy: true, modes: true, labels: 'end', ...options,
     };
     this.trips = trips.filter((t) => !t.hidden && t.km >= 1);
@@ -355,7 +363,7 @@ export class TravelRenderer {
       .map((p) => ({ ...p, name: edited.get(p.name)?.text || p.name }))
       .sort((a, b) => b.priority - a.priority);
     const c = this.ctx, boxes = [];
-    c.font = '650 27px Inter';
+    c.font = `650 27px ${this.options.textFont}`;
     for (const place of unique) {
       if (!place?.p) continue;
       const [x, y] = this.project(place.p);
@@ -385,16 +393,21 @@ export class TravelRenderer {
     const c = this.ctx, W = this.canvas.width, H = this.canvas.height;
     c.textAlign = 'center';
     c.fillStyle = '#ffd166';
-    c.font = '750 118px Inter';
+    c.font = `750 118px ${this.options.textFont}`;
     c.fillText(kmText(state.doneKm), W / 2, 178);
     c.fillStyle = '#fff';
-    c.font = '600 34px Inter';
+    c.font = `600 34px ${this.options.textFont}`;
     const sub = state.active ? `${state.active.trip.name} · ${formatDates(state.active.trip.t0, state.active.trip.t1)}` : `${this.trips.length} Reisen`;
     c.fillText(sub, W / 2, 232);
-    c.font = '50px TravelSerif';
-    c.fillText(this.options.title, W / 2, 312);
+    if (this.options.title) {
+      const font = this.options.titleFont;
+      c.font = `50px ${font}`;
+      const size = Math.min(50, Math.floor((50 * (W - 120)) / c.measureText(this.options.title).width));
+      c.font = `${size}px ${font}`;
+      c.fillText(this.options.title, W / 2, 312);
+    }
     if (state.active) {
-      c.font = '700 48px Inter';
+      c.font = `700 48px ${this.options.textFont}`;
       c.fillStyle = '#fff';
       c.fillText('REISE NACH ', W / 2 - c.measureText(state.active.trip.name).width / 2, H - 205);
       const x = W / 2 + c.measureText('REISE NACH ').width / 2;
@@ -404,7 +417,7 @@ export class TravelRenderer {
     const attr = MAPS[this.provider].attribution;
     if (attr && this.options.attribution !== 'description' && t >= this.duration - this.endSeconds) {
       c.fillStyle = 'rgba(255,255,255,.72)';
-      c.font = '450 18px Inter';
+      c.font = `450 18px ${this.options.textFont}`;
       c.fillText(attr, W / 2, H - 48);
     }
   }
@@ -426,14 +439,14 @@ export class TravelRenderer {
       c.beginPath(); c.arc(x + 46, yy - 8, 13, 0, Math.PI * 2); c.fill();
       c.textAlign = 'left';
       c.fillStyle = '#fff';
-      c.font = '650 37px Inter';
+      c.font = `650 37px ${this.options.textFont}`;
       c.fillText(trip.name, x + 76, yy);
       c.fillStyle = '#bfc7d6';
-      c.font = '450 24px Inter';
+      c.font = `450 24px ${this.options.textFont}`;
       c.fillText(formatDates(trip.t0, trip.t1), x + 76, yy + 31);
       c.textAlign = 'right';
       c.fillStyle = '#ffd166';
-      c.font = '700 38px Inter';
+      c.font = `700 38px ${this.options.textFont}`;
       c.fillText(kmText(trip.km), x + w - 36, yy + 7);
     });
     if (this.options.modes && this.trips.length <= 4) {
@@ -444,7 +457,7 @@ export class TravelRenderer {
         .map(([m, km]) => `${names[m] || 'Sonstiges'} ${kmText(km)}`).join('  ·  ');
       c.textAlign = 'center';
       c.fillStyle = '#c1cad7';
-      c.font = '500 21px Inter';
+      c.font = `500 21px ${this.options.textFont}`;
       c.fillText(text, W / 2, y + 135 + this.trips.length * 92);
     }
     c.restore();
