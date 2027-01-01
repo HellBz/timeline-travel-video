@@ -235,7 +235,8 @@ async function startTeaser() {
     return;
   }
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    await renderer.draw(renderer.duration * 0.45, true);
+    run.still = true;
+    await drawTeaserStill();
     return;
   }
   run.observer = new IntersectionObserver(([entry]) => { run.visible = entry.isIntersecting; });
@@ -254,6 +255,14 @@ async function startTeaser() {
   step();
 }
 
+async function drawTeaserStill() {
+  const run = teaser, t = renderer.duration * 0.45;
+  const idle = new Promise((resolve) => renderer.map.once('idle', resolve));
+  await renderer.draw(t);
+  await idle;
+  if (teaser === run) await renderer.draw(t);
+}
+
 function configureTeaser() {
   const file = parseTimeline(demoTimeline(), 'Demo');
   const home = suggestHome([file]);
@@ -261,6 +270,7 @@ function configureTeaser() {
   renderer.configure(buildTrips(detectTrips(data, home, state.namer)), {
     title: `${tr('Meine Reise-Timeline')} 2026`, home, duration: '20', camera: 1,
   });
+  if (teaser.still) drawTeaserStill();
 }
 
 function stopTeaser() {
