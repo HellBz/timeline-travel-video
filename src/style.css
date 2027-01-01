@@ -13,3 +13,19 @@
 .place-names div input:last-child{flex:1;font-size:11px;padding:6px}
 :root{color-scheme:dark}
 *{scrollbar-width:thin;scrollbar-color:#2c4058 transparent}
+.menu-open,.menu-close,.menu-backdrop{display:none}
+@media(hover:none){.phone #play{opacity:.85}.phone #play.playing{opacity:0}}
+@media(max-width:900px){
+.menu-open,.menu-close{display:block;font-size:14px;padding:10px 14px}
+.menu-open.alert{border-color:#bd495b;background:#7b2835;color:#fff}
+.studio aside{position:fixed;z-index:20;inset:0 auto 0 0;width:min(86vw,370px);height:100dvh;padding:20px 18px 50px;background:#091523;border-right:1px solid var(--line);overscroll-behavior:contain;transform:translateX(-100%);visibility:hidden;transition:transform .25s,visibility .25s}
+.studio.menu-visible aside{transform:none;visibility:visible}
+.studio.menu-visible .menu-backdrop{display:block;position:fixed;inset:0;z-index:19;background:#0007}
+.studio aside input:not([type=range],[type=checkbox],[type=color]),.studio aside select{font-size:16px}
+.studio aside .dates{flex-wrap:wrap}.studio aside .dates input{width:100%}
+.trip-actions{flex-wrap:wrap}.trip-actions select{flex:1 1 100%}.trip-actions button{font-size:12px;padding:8px}
+.preview-column{padding:14px 16px 30px}
+.preview-top h2{font-size:22px;margin:2px 0 10px}
+.phone{width:min(90vw,410px,calc((100dvh - 275px)*9/16));min-width:200px}
+#scrub{margin:14px 0}.export-row{padding-top:12px}
+}

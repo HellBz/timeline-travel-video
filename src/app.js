@@ -8,7 +8,8 @@ import { exportMp4 } from './exporter.js';
 const app = document.querySelector('#app');
 app.innerHTML = `
   <header><div class="brand"><span class="brand-mark">R</span><b>Reise-Timeline</b><small>Deine Wege. Dein Film.</small></div>
-    <span class="privacy">Alles bleibt auf diesem Gerät</span></header>
+    <span class="privacy">Alles bleibt auf diesem Gerät</span>
+    <button class="soft menu-open hidden" id="menu-open" aria-controls="menu" aria-expanded="false">☰ Menü</button></header>
   <main>
     <section id="empty" class="empty">
       <div class="hero">
@@ -24,8 +25,9 @@ app.innerHTML = `
       <details><summary>Wo finde ich die Datei?</summary><p>Google Maps auf dem Handy → Profilbild → Meine Zeitachse → Einstellungen → Zeitachsendaten exportieren.</p></details>
     </section>
     <section id="studio" class="studio hidden">
-      <aside>
-        <div class="aside-title"><div><span id="file-count"></span><h2>Dein Reisejahr</h2></div><button class="ghost" id="add-files">+ Datei</button></div>
+      <div class="menu-backdrop" id="menu-backdrop"></div>
+      <aside id="menu">
+        <div class="aside-title"><div><span id="file-count"></span><h2>Dein Reisejahr</h2></div><button class="ghost" id="add-files">+ Datei</button><button class="ghost menu-close" id="menu-close" aria-label="Menü schließen">✕</button></div>
         <div class="section">
           <label>Zeitraum</label>
           <div class="row"><select id="year"></select><button class="soft" id="custom-dates">Von–Bis</button></div>
@@ -117,8 +119,16 @@ function bind() {
     rebuild();
   };
   $('#play').onclick = togglePlay;
-  $('#scrub').addEventListener('input', () => { state.playing = false; $('#play').textContent = '▶'; draw((+$('#scrub').value / 1000) * renderer.duration); });
+  $('#scrub').addEventListener('input', () => { setPlaying(false); draw((+$('#scrub').value / 1000) * renderer.duration); });
   $('#download').onclick = download;
+  $('#menu-open').onclick = () => toggleMenu(true);
+  for (const id of ['menu-close', 'menu-backdrop']) $('#' + id).onclick = () => toggleMenu(false);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleMenu(false); });
+}
+
+function toggleMenu(open) {
+  $('#studio').classList.toggle('menu-visible', open);
+  $('#menu-open').setAttribute('aria-expanded', open);
 }
 
 async function loadFiles(fileList) {
@@ -143,6 +153,7 @@ async function loadFiles(fileList) {
   setupPeriod();
   $('#empty').classList.add('hidden');
   $('#studio').classList.remove('hidden');
+  $('#menu-open').classList.remove('hidden');
   if (!renderer) renderer = new TravelRenderer($('#map'), $('#canvas'));
   await renderer.ready;
   await renderer.setProvider(state.map);
@@ -201,6 +212,7 @@ function renderMonths(from, to) {
 function renderConflicts(from, to) {
   const conflicts = [...state.plan].filter(([d, p]) => d >= from && d <= to && p.conflict);
   $('#conflict-section').classList.toggle('hidden', !conflicts.length);
+  $('#menu-open').classList.toggle('alert', unresolvedConflicts());
   const open = conflicts.filter(([d]) => !state.confirmed[d]).length;
   $('#conflict-count').textContent = open ? `${open} offen` : 'gelöst';
   $('#conflicts').innerHTML = conflicts.map(([d, p]) => `
@@ -284,10 +296,15 @@ async function draw(t) {
   $('#scrub').value = (t / renderer.duration) * 1000;
 }
 
+function setPlaying(playing) {
+  state.playing = playing;
+  $('#play').textContent = playing ? 'Ⅱ' : '▶';
+  $('#play').classList.toggle('playing', playing);
+}
+
 function togglePlay() {
   if (!renderer?.trips?.length) return;
-  state.playing = !state.playing;
-  $('#play').textContent = state.playing ? 'Ⅱ' : '▶';
+  setPlaying(!state.playing);
   if (!state.playing) return;
   playAt = (+$('#scrub').value / 1000) * renderer.duration;
   playStart = performance.now();
@@ -297,14 +314,14 @@ function togglePlay() {
 async function tick() {
   if (!state.playing) return;
   const t = playAt + (performance.now() - playStart) / 1000;
-  if (t >= renderer.duration) { state.playing = false; $('#play').textContent = '▶'; await draw(0); return; }
+  if (t >= renderer.duration) { setPlaying(false); await draw(0); return; }
   await draw(t);
   requestAnimationFrame(tick);
 }
 
 async function download() {
   if (unresolvedConflicts()) return;
-  state.playing = false;
+  setPlaying(false);
   const button = $('#download'), bar = $('#progress');
   button.disabled = true;
   bar.classList.remove('hidden');
