@@ -11,3 +11,5 @@
 .place-names select{width:100%;margin:7px 0 2px;font-size:10px;padding:6px}
 .place-names div{display:flex;gap:8px;align-items:center;margin-top:5px}
 .place-names div input:last-child{flex:1;font-size:11px;padding:6px}
+:root{color-scheme:dark}
+*{scrollbar-width:thin;scrollbar-color:#2c4058 transparent}
