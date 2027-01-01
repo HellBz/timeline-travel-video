@@ -472,9 +472,12 @@ async function download() {
   if (unresolvedConflicts()) return;
   setPlaying(false);
   const button = $('#download'), bar = $('#progress');
-  button.disabled = $('#files').disabled = true;
+  // Every control can change the trips the exporter is drawing.
+  button.disabled = document.body.inert = true;
   bar.classList.remove('hidden');
   try {
+    clearTimeout(rebuildTimer);
+    await updateRenderer();
     const blob = await exportMp4(renderer, 30, (p) => {
       bar.querySelector('i').style.width = `${p * 100}%`;
       bar.querySelector('span').textContent = `${tr('Video wird erstellt …')} ${Math.round(p * 100)} %`;
@@ -487,7 +490,7 @@ async function download() {
   } catch (error) {
     alert(error.message);
   } finally {
-    button.disabled = $('#files').disabled = false;
+    button.disabled = document.body.inert = false;
     setTimeout(() => bar.classList.add('hidden'), 1500);
   }
 }
