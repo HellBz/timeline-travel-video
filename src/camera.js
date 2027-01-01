@@ -1,11 +1,18 @@
 // A view is [centerX, centerY, scale]: Mercator world units (0..1) and world units per video pixel.
 // Blending views linearly keeps every point on screen that both views show.
-const WIDTH = 1080, HEIGHT = 1920, FPS = 30;
+const FPS = 30;
 const TILE = 512;
-const ROUTE_AREA = { side: 130, top: 400, bottom: 1620 };
-const CARD_AREA = { side: 130, top: 400, bottom: 1000 };
 const MIN_EXTENT = 0.0012;
-const MAX_SCALE = 1 / HEIGHT;
+
+// Layout fractions match the hand-tuned 1080x1920 composition; other formats scale from them.
+export function layoutFor(width, height) {
+  return {
+    width, height,
+    route: { side: width * (130 / 1080), top: height * (400 / 1920), bottom: height * (1620 / 1920) },
+    card: { side: width * (130 / 1080), top: height * (400 / 1920), bottom: height * (1000 / 1920) },
+    maxScale: 1 / height,
+  };
+}
 const SMOOTH_SECONDS = 0.4;
 const TRACK_STEPS = 300;
 
@@ -31,17 +38,17 @@ export function tripProgress(slot, t) {
 }
 
 // Shows all Mercator points inside the area that titles and labels leave free.
-function frame(points, area = ROUTE_AREA, minScale = 0) {
+function frame(points, layout, area, minScale = 0) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const [x, y] of points) {
     x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
   }
-  const scale = Math.min(MAX_SCALE, Math.max(
+  const scale = Math.min(layout.maxScale, Math.max(
     minScale,
-    Math.max(x1 - x0, MIN_EXTENT) / (WIDTH - 2 * area.side),
+    Math.max(x1 - x0, MIN_EXTENT) / (layout.width - 2 * area.side),
     (y1 - y0) / (area.bottom - area.top),
   ));
-  return [(x0 + x1) / 2, (y0 + y1) / 2 + (HEIGHT / 2 - (area.top + area.bottom) / 2) * scale, scale];
+  return [(x0 + x1) / 2, (y0 + y1) / 2 + (layout.height / 2 - (area.top + area.bottom) / 2) * scale, scale];
 }
 
 const blend = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
@@ -65,19 +72,19 @@ export function routePoint(lines, km) {
 
 // slots: [{ start, end, lead, km, lines }]. The marker waits during `lead` while the camera moves to the trip.
 // strength 0 keeps each trip still; higher values follow the marker more closely.
-export function planCamera(slots, { duration, endSeconds, strength = 1 }) {
+export function planCamera(slots, { duration, endSeconds, strength = 1, layout = layoutFor(1080, 1920) }) {
   const all = slots.flatMap((s) => s.lines.flatMap((l) => l.line.map(merc)));
-  if (!all.length) return () => toCamera(frame([merc([50, 10])]));
-  const overview = frame(all), finale = frame(all, CARD_AREA);
+  if (!all.length) return () => toCamera(frame([merc([50, 10])], layout, layout.route));
+  const overview = frame(all, layout, layout.route), finale = frame(all, layout, layout.card);
   const follow = Math.min(1, 0.6 * strength);
   const trips = slots.map((slot) => {
-    const whole = frame(slot.lines.flatMap((l) => l.line.map(merc)));
+    const whole = frame(slot.lines.flatMap((l) => l.line.map(merc)), layout, layout.route);
     const track = Array.from({ length: TRACK_STEPS + 1 }, (_, i) => merc(routePoint(slot.lines, (slot.km * i) / TRACK_STEPS)));
     const reach = Math.max(2 * SMOOTH_SECONDS, 0.18 * (slot.end - slot.start - slot.lead));
     return (t) => {
       const from = Math.floor(tripProgress(slot, t - reach) * TRACK_STEPS);
       const to = Math.ceil(tripProgress(slot, t + reach) * TRACK_STEPS);
-      const close = frame(track.slice(from, to + 1), ROUTE_AREA, whole[2] / 4);
+      const close = frame(track.slice(from, to + 1), layout, layout.route, whole[2] / 4);
       return blend(whole, close, follow);
     };
   });

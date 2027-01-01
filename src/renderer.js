@@ -4,7 +4,7 @@ import {
   mdiAirplane, mdiBike, mdiBus, mdiCar, mdiFerry, mdiMotorbike,
   mdiTrain, mdiTram, mdiWalk,
 } from '@mdi/js';
-import { ease, mix, planCamera, tripProgress } from './camera.js';
+import { ease, layoutFor, mix, planCamera, tripProgress } from './camera.js';
 import { hav } from './core.js';
 
 const asset = (file) => new URL(file, document.baseURI).href;
@@ -88,6 +88,7 @@ const kmText = (v) => Math.round(v).toLocaleString(locale()) + ' km';
 export class TravelRenderer {
   constructor(mapElement, canvas) {
     this.canvas = canvas;
+    this.mapElement = mapElement;
     this.ctx = canvas.getContext('2d');
     this.map = new maplibregl.Map({
       container: mapElement, style: MAPS.atlas.style, center: [10, 50], zoom: 4,
@@ -113,12 +114,29 @@ export class TravelRenderer {
   configure(trips, options = {}) {
     this.options = {
       title: 'Meine Reise-Timeline', titleFont: 'TravelSerif', textFont: 'Inter', marker: 'point', camera: 'normal',
-      zoom: 1, duration: 'auto', privacy: true, modes: true, labels: 'end', ...options,
+      zoom: 1, duration: 'auto', privacy: true, modes: true, labels: 'end', format: 'portrait', toLabel: '', ...options,
     };
     this.trips = trips.filter((t) => !t.hidden && t.km >= 1);
+    this.applyFormat();
     this.prepareGeometry();
     this.prepareTimeline();
     return this.duration;
+  }
+
+  applyFormat() {
+    const landscape = this.options.format === 'landscape';
+    const width = landscape ? 1920 : 1080, height = landscape ? 1080 : 1920;
+    this.u = height / 1920;
+    this.layout = layoutFor(width, height);
+    if (this.canvas.width !== width || this.canvas.height !== height) {
+      this.canvas.width = width;
+      this.canvas.height = height;
+    }
+    if (this.mapElement) {
+      this.mapElement.style.width = `${width}px`;
+      this.mapElement.style.height = `${height}px`;
+      this.map.resize();
+    }
   }
 
   prepareGeometry() {
@@ -149,9 +167,11 @@ export class TravelRenderer {
   }
 
   prepareTimeline() {
-    const auto = 1.8 + this.trips.reduce((s, t) => s + 3.7 + Math.sqrt(t.km) / 5, 0) + 5;
-    this.duration = this.options.duration === 'auto' ? Math.min(75, auto) : +this.options.duration;
-    this.endSeconds = Math.min(5, Math.max(3.2, this.duration * 0.16));
+    // Beyond six trips the end card rolls like film credits, so it needs more time.
+    const extra = this.trips.length > 6 ? 1.5 + (this.trips.length - 5) * 0.55 : 0;
+    const auto = 1.8 + this.trips.reduce((s, t) => s + 3.7 + Math.sqrt(t.km) / 5, 0) + 5 + extra;
+    this.duration = this.options.duration === 'auto' ? Math.min(75 + extra, auto) : +this.options.duration;
+    this.endSeconds = Math.min(Math.min(5, Math.max(3.2, this.duration * 0.16)) + extra, this.duration * 0.5);
     const usable = this.duration - this.endSeconds - 1.2;
     const weights = this.trips.map((t) => 2 + Math.sqrt(t.km));
     const sum = weights.reduce((a, b) => a + b, 0);
@@ -165,7 +185,7 @@ export class TravelRenderer {
     this.totalKm = this.trips.reduce((s, t) => s + t.km, 0);
     this.cameraAt = planCamera(
       this.slots.map((s) => ({ ...s, km: s.trip.km, lines: s.line.lines })),
-      { duration: this.duration, endSeconds: this.endSeconds, strength: this.options.zoom },
+      { duration: this.duration, endSeconds: this.endSeconds, strength: this.options.zoom, layout: this.layout },
     );
   }
 
@@ -212,7 +232,10 @@ export class TravelRenderer {
     this.drawShade();
     this.drawPlaces(state, t);
     this.drawLabels(t, state);
-    if (t >= this.duration - this.endSeconds) this.drawEndCard(ease((t - (this.duration - this.endSeconds)) / 0.55));
+    if (t >= this.duration - this.endSeconds) {
+      const start = this.duration - this.endSeconds;
+      this.drawEndCard(ease((t - start) / 0.55), (t - start) / this.endSeconds);
+    }
   }
 
   // Resolves after a paint with all visible tiles; gives up on slow ones after 8 seconds.
@@ -259,7 +282,7 @@ export class TravelRenderer {
     c.save();
     c.lineCap = c.lineJoin = 'round';
     c.strokeStyle = 'rgba(0,0,0,.5)';
-    c.lineWidth = active ? 13 : 8;
+    c.lineWidth = (active ? 13 : 8) * this.u;
     this.path(line, fraction);
     c.stroke();
     if (active) {
@@ -267,7 +290,7 @@ export class TravelRenderer {
       c.shadowBlur = 18;
     }
     c.strokeStyle = color;
-    c.lineWidth = active ? 8 : 4.5;
+    c.lineWidth = (active ? 8 : 4.5) * this.u;
     this.path(line, fraction);
     c.stroke();
     c.restore();
@@ -303,37 +326,54 @@ export class TravelRenderer {
   }
 
   drawMarker([x, y], mode, color) {
-    const c = this.ctx;
+    const c = this.ctx, u = this.u, style = this.options.marker;
     c.save();
     c.translate(x, y);
+    c.scale(u, u);
     c.shadowColor = 'rgba(0,0,0,.5)';
     c.shadowBlur = 12;
-    c.beginPath();
-    c.arc(0, 0, this.options.marker === 'mode' ? 25 : 14, 0, Math.PI * 2);
-    c.fillStyle = this.options.marker === 'mode' ? '#fff' : color;
-    c.fill();
-    if (this.options.marker === 'mode' && ICONS[mode]) {
+    if (style === 'icon' && ICONS[mode]) {
+      // No backing circle: a dark, slightly larger copy underneath keeps the icon readable on any map.
+      const icon = new Path2D(ICONS[mode]);
+      c.fillStyle = 'rgba(4,9,17,.88)';
+      c.save();
+      c.scale(1.8, 1.8);
+      c.translate(-12, -12);
+      c.fill(icon);
+      c.restore();
       c.shadowBlur = 0;
       c.fillStyle = color;
       c.scale(1.45, 1.45);
       c.translate(-12, -12);
-      c.fill(new Path2D(ICONS[mode]));
+      c.fill(icon);
+    } else {
+      c.beginPath();
+      c.arc(0, 0, style === 'mode' ? 25 : 14, 0, Math.PI * 2);
+      c.fillStyle = style === 'mode' ? '#fff' : color;
+      c.fill();
+      if (style === 'mode' && ICONS[mode]) {
+        c.shadowBlur = 0;
+        c.fillStyle = color;
+        c.scale(1.45, 1.45);
+        c.translate(-12, -12);
+        c.fill(new Path2D(ICONS[mode]));
+      }
     }
     c.restore();
   }
 
   drawShade() {
-    const c = this.ctx, W = this.canvas.width, H = this.canvas.height;
-    let g = c.createLinearGradient(0, 0, 0, 410);
+    const c = this.ctx, W = this.canvas.width, H = this.canvas.height, u = this.u;
+    let g = c.createLinearGradient(0, 0, 0, 410 * u);
     g.addColorStop(0, 'rgba(3,8,16,.96)');
     g.addColorStop(1, 'rgba(3,8,16,0)');
     c.fillStyle = g;
-    c.fillRect(0, 0, W, 420);
-    g = c.createLinearGradient(0, H - 450, 0, H);
+    c.fillRect(0, 0, W, 420 * u);
+    g = c.createLinearGradient(0, H - 450 * u, 0, H);
     g.addColorStop(0, 'rgba(3,8,16,0)');
     g.addColorStop(1, 'rgba(3,8,16,.94)');
     c.fillStyle = g;
-    c.fillRect(0, H - 460, W, 460);
+    c.fillRect(0, H - 460 * u, W, 460 * u);
   }
 
   drawPlaces(state, t) {
@@ -354,24 +394,24 @@ export class TravelRenderer {
       .filter((p) => !edited.get(p.name)?.hidden)
       .map((p) => ({ ...p, name: edited.get(p.name)?.text || p.name }))
       .sort((a, b) => b.priority - a.priority);
-    const c = this.ctx, boxes = [];
-    c.font = `650 27px ${this.options.textFont}`;
+    const c = this.ctx, boxes = [], u = this.u;
+    c.font = `650 ${27 * u}px ${this.options.textFont}`;
     for (const place of unique) {
       if (!place?.p) continue;
       const [x, y] = this.project(place.p);
-      if (x < 45 || x > this.canvas.width - 45 || y < 355 || y > this.canvas.height - 300) continue;
-      const w = c.measureText(place.name).width + 30, h = 42;
-      const tries = [[x + 18, y - h / 2], [x - w - 18, y - h / 2], [x - w / 2, y - h - 16], [x - w / 2, y + 16]];
-      const box = tries.find((b) => b[0] > 16 && b[0] + w < this.canvas.width - 16 && !boxes.some((q) => overlap(b, [w, h], q)));
+      if (x < 45 * u || x > this.canvas.width - 45 * u || y < 355 * u || y > this.canvas.height - 300 * u) continue;
+      const w = c.measureText(place.name).width + 30 * u, h = 42 * u;
+      const tries = [[x + 18 * u, y - h / 2], [x - w - 18 * u, y - h / 2], [x - w / 2, y - h - 16 * u], [x - w / 2, y + 16 * u]];
+      const box = tries.find((b) => b[0] > 16 * u && b[0] + w < this.canvas.width - 16 * u && !boxes.some((q) => overlap(b, [w, h], q)));
       if (!box) continue;
       boxes.push([box[0], box[1], w, h]);
       c.save();
       c.shadowColor = 'rgba(0,0,0,.9)';
-      c.shadowBlur = 9;
+      c.shadowBlur = 9 * u;
       c.fillStyle = '#ffd166';
-      c.beginPath(); c.arc(x, y, 7, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(x, y, 7 * u, 0, Math.PI * 2); c.fill();
       c.fillStyle = 'rgba(5,10,18,.78)';
-      c.beginPath(); c.roundRect(box[0], box[1], w, h, 10); c.fill();
+      c.beginPath(); c.roundRect(box[0], box[1], w, h, 10 * u); c.fill();
       c.shadowBlur = 0;
       c.textAlign = 'center';
       c.textBaseline = 'middle';
@@ -382,78 +422,114 @@ export class TravelRenderer {
   }
 
   drawLabels(t, state) {
-    const c = this.ctx, W = this.canvas.width, H = this.canvas.height;
+    const c = this.ctx, W = this.canvas.width, H = this.canvas.height, u = this.u;
     c.textAlign = 'center';
     c.fillStyle = '#ffd166';
-    c.font = `750 118px ${this.options.textFont}`;
-    c.fillText(kmText(state.doneKm), W / 2, 178);
+    c.font = `750 ${118 * u}px ${this.options.textFont}`;
+    c.fillText(kmText(state.doneKm), W / 2, 178 * u);
     c.fillStyle = '#fff';
-    c.font = `600 34px ${this.options.textFont}`;
+    c.font = `600 ${34 * u}px ${this.options.textFont}`;
     const sub = state.active ? `${state.active.trip.name} · ${formatDates(state.active.trip.t0, state.active.trip.t1)}` : `${this.trips.length} ${tr(this.trips.length === 1 ? 'Reise' : 'Reisen')}`;
-    c.fillText(sub, W / 2, 232);
+    c.fillText(sub, W / 2, 232 * u);
     if (this.options.title) {
       const font = this.options.titleFont;
-      c.font = `50px ${font}`;
-      const size = Math.min(50, Math.floor((50 * (W - 120)) / c.measureText(this.options.title).width));
+      c.font = `${50 * u}px ${font}`;
+      const size = Math.min(50 * u, Math.floor((50 * u * (W - 120 * u)) / c.measureText(this.options.title).width));
       c.font = `${size}px ${font}`;
-      c.fillText(this.options.title, W / 2, 312);
+      c.fillText(this.options.title, W / 2, 312 * u);
     }
     if (state.active) {
-      c.font = `700 48px ${this.options.textFont}`;
+      c.font = `700 ${48 * u}px ${this.options.textFont}`;
       c.fillStyle = '#fff';
-      const tripTo = `${tr('REISE NACH')} `;
-      c.fillText(tripTo, W / 2 - c.measureText(state.active.trip.name).width / 2, H - 205);
+      const tripTo = `${this.options.toLabel || tr('REISE NACH')} `;
+      c.fillText(tripTo, W / 2 - c.measureText(state.active.trip.name).width / 2, H - 205 * u);
       const x = W / 2 + c.measureText(tripTo).width / 2;
       c.fillStyle = state.active.trip.color;
-      c.fillText(state.active.trip.name, x, H - 205);
+      c.fillText(state.active.trip.name, x, H - 205 * u);
     }
     const attr = MAPS[this.provider].attribution;
     if (attr && this.options.attribution !== 'description' && t >= this.duration - this.endSeconds) {
       c.fillStyle = 'rgba(255,255,255,.72)';
-      c.font = `450 18px ${this.options.textFont}`;
-      c.fillText(attr, W / 2, H - 48);
+      c.font = `450 ${18 * u}px ${this.options.textFont}`;
+      c.fillText(attr, W / 2, H - 48 * u);
     }
   }
 
-  drawEndCard(alpha) {
-    const c = this.ctx, W = this.canvas.width, H = this.canvas.height;
+  drawEndCard(alpha, scroll = 0) {
+    const c = this.ctx, W = this.canvas.width, H = this.canvas.height, u = this.u;
     c.save();
     c.globalAlpha = alpha;
-    const x = 66, y = 1060, w = W - 132;
+    const rowH = 92 * u;
+    const w = Math.min(W - 132 * u, 1900 * u);
+    const x = (W - w) / 2;
+    const y = 1060 * u;
+    // More than six trips roll like film credits; the transport summary stays pinned at the bottom.
+    const scrolling = this.trips.length > 6;
+    const h = (scrolling ? 650 : Math.min(650, 170 + this.trips.length * 92)) * u;
     c.fillStyle = 'rgba(7,12,23,.91)';
-    roundRect(c, x, y, w, Math.min(650, 170 + this.trips.length * 92), 28);
+    roundRect(c, x, y, w, h, 28 * u);
     c.fill();
     c.strokeStyle = '#ffd166';
-    c.lineWidth = 3;
+    c.lineWidth = 3 * u;
     c.stroke();
-    this.trips.slice(0, 6).forEach((trip, i) => {
-      const yy = y + 75 + i * 92;
+    const drawRow = (trip, yy) => {
       c.fillStyle = trip.color;
-      c.beginPath(); c.arc(x + 46, yy - 8, 13, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(x + 46 * u, yy - 8 * u, 13 * u, 0, Math.PI * 2); c.fill();
       c.textAlign = 'left';
       c.fillStyle = '#fff';
-      c.font = `650 37px ${this.options.textFont}`;
-      c.fillText(trip.name, x + 76, yy);
+      c.font = `650 ${37 * u}px ${this.options.textFont}`;
+      c.fillText(trip.name, x + 76 * u, yy);
       c.fillStyle = '#bfc7d6';
-      c.font = `450 24px ${this.options.textFont}`;
-      c.fillText(formatDates(trip.t0, trip.t1), x + 76, yy + 31);
+      c.font = `450 ${24 * u}px ${this.options.textFont}`;
+      c.fillText(formatDates(trip.t0, trip.t1), x + 76 * u, yy + 31 * u);
       c.textAlign = 'right';
       c.fillStyle = '#ffd166';
-      c.font = `700 38px ${this.options.textFont}`;
-      c.fillText(kmText(trip.km), x + w - 36, yy + 7);
-    });
-    if (this.options.modes && this.trips.length <= 4) {
-      const modes = {};
-      this.trips.forEach((t) => Object.entries(t.modes).forEach(([m, km]) => { modes[m] = (modes[m] || 0) + km; }));
-      const names = { car: 'Auto', motorcycle: 'Motorrad', bike: 'Rad', walk: 'Zu Fuß', bus: 'Bus', tram: 'Tram', train: 'Bahn', ship: 'Schiff', plane: 'Flug' };
-      const text = Object.entries(modes).filter(([, km]) => km >= 1).sort((a, b) => b[1] - a[1]).slice(0, 4)
-        .map(([m, km]) => `${tr(names[m] || 'Sonstiges')} ${kmText(km)}`).join('  ·  ');
-      c.textAlign = 'center';
-      c.fillStyle = '#c1cad7';
-      c.font = `500 21px ${this.options.textFont}`;
-      c.fillText(text, W / 2, y + 135 + this.trips.length * 92);
+      c.font = `700 ${38 * u}px ${this.options.textFont}`;
+      c.fillText(kmText(trip.km), x + w - 36 * u, yy + 7 * u);
+    };
+    if (scrolling) {
+      const footerH = (this.options.modes ? 78 : 30) * u;
+      const winTop = y + 20 * u;
+      const winBottom = y + h - footerH;
+      const firstRow = winTop + 55 * u;
+      // Full scroll ends with the last row resting just above the pinned footer.
+      const dist = Math.max(0, firstRow + (this.trips.length - 1) * rowH - (winBottom - 45 * u));
+      // Rolling runs between 8% and 88% of the card time, with a rest at both ends.
+      const s = Math.max(0, Math.min(1, (scroll - 0.08) / 0.8));
+      const off = dist * s;
+      c.save();
+      c.beginPath();
+      c.rect(x + 4 * u, winTop, w - 8 * u, winBottom - winTop);
+      c.clip();
+      this.trips.forEach((trip, i) => drawRow(trip, firstRow + i * rowH - off));
+      c.restore();
+      if (this.options.modes) {
+        c.strokeStyle = 'rgba(255,209,102,.35)';
+        c.lineWidth = 1.5 * u;
+        c.beginPath();
+        c.moveTo(x + 30 * u, winBottom + 8 * u);
+        c.lineTo(x + w - 30 * u, winBottom + 8 * u);
+        c.stroke();
+        this.drawModeSummary(W / 2, winBottom + 52 * u, u);
+      }
+    } else {
+      this.trips.forEach((trip, i) => drawRow(trip, y + 75 * u + i * rowH));
+      if (this.options.modes && this.trips.length <= 4) this.drawModeSummary(W / 2, y + (135 + this.trips.length * 92) * u, u);
     }
     c.restore();
+  }
+
+  drawModeSummary(cx, yy, u) {
+    const c = this.ctx;
+    const modes = {};
+    this.trips.forEach((t) => Object.entries(t.modes).forEach(([m, km]) => { modes[m] = (modes[m] || 0) + km; }));
+    const names = { car: 'Auto', motorcycle: 'Motorrad', bike: 'Rad', walk: 'Zu Fuß', bus: 'Bus', tram: 'Tram', train: 'Bahn', ship: 'Schiff', plane: 'Flug' };
+    const text = Object.entries(modes).filter(([, km]) => km >= 1).sort((a, b) => b[1] - a[1]).slice(0, 4)
+      .map(([m, km]) => `${tr(names[m] || 'Sonstiges')} ${kmText(km)}`).join('  ·  ');
+    c.textAlign = 'center';
+    c.fillStyle = '#c1cad7';
+    c.font = `500 ${21 * u}px ${this.options.textFont}`;
+    c.fillText(text, cx, yy);
   }
 }
 

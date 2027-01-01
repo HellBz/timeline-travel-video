@@ -23,6 +23,7 @@ app.innerHTML = `
       <div class="teaser" id="teaser">
         <div class="phone" id="phone">
           <div id="map"></div><canvas id="canvas" width="1080" height="1920"></canvas>
+          <div id="loading">Vorschau wird geladen …</div>
           <button id="play" aria-label="Vorschau abspielen">▶</button>
         </div>
         <small>Beispiel mit erfundenen Reisen</small>
@@ -35,7 +36,11 @@ app.innerHTML = `
           <small>Mehrere Handys erlaubt · JSON · bleibt lokal</small>
         </label>
         <button class="soft show-demo" id="show-demo">▶ Demo ansehen</button>
-        <details><summary>Wo finde ich die Datei?</summary><p>Google Maps auf dem Handy → Profilbild → Meine Zeitachse → Einstellungen → Zeitachsendaten exportieren.</p></details>
+        <details><summary>Wo finde ich die Datei?</summary><div class="howto">
+          <p><b>Android:</b> Handy-Einstellungen → Standort → Standortdienste → Zeitachse → Zeitachsendaten exportieren. Du erhältst eine Datei namens Timeline.json.</p>
+          <p><b>iPhone:</b> Google Maps → Profilbild → Deine Zeitachse → ⋯ → Standort- &amp; Datenschutzeinstellungen → Zeitachsendaten exportieren. Die Datei heißt location-history.json.</p>
+          <p><b>Auf den Computer:</b> Per E-Mail, AirDrop, Google Drive oder USB-Kabel übertragen – dann hier ablegen. Die Datei bleibt auf deinem Gerät.</p>
+        </div></details>
       </div>
     </section>
     <section id="studio" class="studio hidden">
@@ -71,6 +76,7 @@ app.innerHTML = `
         <div class="section">
           <label for="title">Titel im Video</label>
           <input id="title" maxlength="60" autocomplete="off" placeholder="Ohne Titel">
+          <div class="field"><span>Zeile über dem Reiseziel</span><input id="to-label" maxlength="40" autocomplete="off" placeholder="REISE NACH"></div>
           <div class="field"><span>Schriftart</span><select id="font">${Object.entries(FONTS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
           <label class="check"><input type="checkbox" id="font-all"><span>Schriftart für alle Texte im Video</span></label>
         </div>
@@ -80,7 +86,8 @@ app.innerHTML = `
         </div>
         <div class="section">
           <label>Animation</label>
-          <div class="field"><span>Marker</span><select id="marker"><option value="point">Punkt</option><option value="mode">Verkehrsmittel</option></select></div>
+          <div class="field"><span>Format</span><select id="format"><option value="portrait">Hochformat 9:16</option><option value="landscape">Querformat 16:9</option></select></div>
+          <div class="field"><span>Marker</span><select id="marker"><option value="point">Punkt</option><option value="mode">Verkehrsmittel</option><option value="icon">Verkehrsmittel ohne Kreis</option></select></div>
           <div class="field"><span>Bewegung</span><select id="camera"><option value="quiet">Ruhig</option><option value="normal" selected>Normal</option><option value="dynamic">Dynamisch</option></select></div>
           <div class="field"><span>Zoomstärke</span><input type="range" id="zoom" min="0" max="2" step=".1" value="1"></div>
           <div class="field"><span>Videolänge</span><select id="duration"><option value="auto">Normales Tempo</option><option>28</option><option>30</option><option>60</option><option>90</option></select></div>
@@ -94,7 +101,7 @@ app.innerHTML = `
         <div class="preview-top"><div><p class="eyebrow">Vorschau</p><h2 id="summary"></h2></div><span id="length"></span></div>
         <input id="scrub" type="range" min="0" max="1000" value="0">
         <div class="export-row">
-          <div><b>MP4 · 1080 × 1920 · 9:16</b><small id="export-note">Ohne Ton, bereit für Reels und Stories</small></div>
+          <div><b id="export-format">MP4 · 1080 × 1920 · 9:16</b><small id="export-note">Ohne Ton, bereit für Reels und Stories</small></div>
           <button class="primary" id="download">Video erstellen</button>
         </div>
         <div class="progress hidden" id="progress"><i></i><span>Video wird erstellt …</span></div>
@@ -161,7 +168,7 @@ function bind() {
   for (const id of ['year', 'from', 'to']) $('#' + id).addEventListener('change', rebuild);
   $('#home').addEventListener('change', chooseHome);
   $('#title').addEventListener('input', () => { state.title = $('#title').value.trim(); });
-  for (const id of ['title', 'font', 'font-all', 'marker', 'camera', 'zoom', 'duration', 'labels', 'attribution', 'privacy', 'mode-summary']) $('#' + id).addEventListener('input', scheduleRender);
+  for (const id of ['title', 'to-label', 'font', 'font-all', 'format', 'marker', 'camera', 'zoom', 'duration', 'labels', 'attribution', 'privacy', 'mode-summary']) $('#' + id).addEventListener('input', scheduleRender);
   $('#confirm-suggestions').onclick = () => {
     const [from, to] = period();
     for (const [day, plan] of state.plan) if (day >= from && day <= to && plan.conflict) state.confirmed[day] = true;
@@ -248,6 +255,7 @@ async function startTeaser() {
     if (active) {
       t = (t + Math.min(0.1, (now - last) / 1000)) % renderer.duration;
       await renderer.draw(t);
+      hideLoading();
     }
     last = now;
     if (teaser === run) run.timer = setTimeout(step, active ? Math.max(0, 40 - (performance.now() - now)) : 300);
@@ -261,6 +269,7 @@ async function drawTeaserStill() {
   await renderer.draw(t);
   await idle;
   if (teaser === run) await renderer.draw(t);
+  hideLoading();
 }
 
 function configureTeaser() {
@@ -413,15 +422,19 @@ async function updateRenderer() {
   if (state.title === null) $('#title').value = `${tr('Meine Reise-Timeline')} ${period()[0].slice(0, 4)}`;
   renderer.configure(trips, {
     title: state.title ?? $('#title').value, titleFont, textFont,
-    home: state.home, marker: $('#marker').value, camera,
+    home: state.home, marker: $('#marker').value, camera, toLabel: $('#to-label').value.trim(), format: $('#format').value,
     zoom: +$('#zoom').value * camera, duration: $('#duration').value,
     privacy: $('#privacy').checked, modes: $('#mode-summary').checked,
     labels: $('#labels').value, attribution: $('#attribution').value,
   });
+  const landscape = $('#format').value === 'landscape';
+  $('#phone').classList.toggle('landscape', landscape);
+  $('#export-format').textContent = landscape ? 'MP4 · 1920 × 1080 · 16:9' : 'MP4 · 1080 × 1920 · 9:16';
   $('#length').textContent = `${Math.round(renderer.duration)} ${tr('Sekunden')}`;
   $('#summary').textContent = `${trips.length} ${tr(trips.length === 1 ? 'Reise' : 'Reisen')} · ${Math.round(trips.reduce((s, t) => s + t.km, 0)).toLocaleString(locale())} km`;
   $('#download').disabled = !trips.length || unresolvedConflicts();
-  $('#export-note').textContent = tr(unresolvedConflicts() ? 'Bitte zuerst die roten Kollisionen bestätigen' : 'Ohne Ton, bereit für Reels und Stories');
+  $('#export-note').textContent = tr(unresolvedConflicts() ? 'Bitte zuerst die roten Kollisionen bestätigen'
+    : landscape ? 'Ohne Ton, bereit für YouTube' : 'Ohne Ton, bereit für Reels und Stories');
   const attr = MAPS[state.map].attribution;
   $('#attribution-note').classList.toggle('hidden', !attr);
   $('#attribution-note').textContent = attr
@@ -442,6 +455,7 @@ async function draw(t) {
     return;
   }
   await renderer.draw(t);
+  hideLoading();
   $('#scrub').value = (t / renderer.duration) * 1000;
 }
 
@@ -518,6 +532,10 @@ function labelOptions(selected) {
 function dateRange(t) {
   const o = { day: 'numeric', month: 'short' };
   return `${new Date(t.t0).toLocaleDateString(locale(), o)}–${new Date(t.t1).toLocaleDateString(locale(), o)}`;
+}
+
+function hideLoading() {
+  $('#loading')?.classList.add('hidden');
 }
 
 function esc(s) {

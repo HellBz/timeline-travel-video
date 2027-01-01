@@ -47,3 +47,8 @@
 #teaser-attribution{font-size:10px;opacity:.75}
 .demo-note{display:flex;flex-direction:column;gap:10px;font-size:13px}
 @media(max-width:900px){.empty{grid-template-columns:minmax(0,1fr);padding:30px 22px}.hero,.start,.teaser{grid-column:1;grid-row:auto}.teaser{order:1}.teaser .phone{width:min(62vw,260px)}}
+.howto{text-align:left;font-size:12px;line-height:1.5}.howto p{margin:8px 0}.howto b{color:#e8edf4}
+#loading{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#081527;color:var(--muted);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+#loading:before{content:"";width:26px;height:26px;border-radius:50%;border:2px solid #2c4058;border-top-color:var(--gold);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.phone.landscape{width:min(100%,620px);aspect-ratio:16/9}
