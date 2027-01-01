@@ -472,8 +472,13 @@ async function download() {
   if (unresolvedConflicts()) return;
   setPlaying(false);
   const button = $('#download'), bar = $('#progress');
-  // Every control can change the trips the exporter is drawing.
-  button.disabled = document.body.inert = true;
+  // Every control can change the trips the exporter is drawing, so lock all but the progress bar.
+  const locked = [];
+  for (let el = bar; el !== document.body; el = el.parentElement) {
+    locked.push(...[...el.parentElement.children].filter((other) => other !== el));
+  }
+  const lock = (on) => { button.disabled = on; for (const el of locked) el.inert = on; };
+  lock(true);
   bar.classList.remove('hidden');
   try {
     clearTimeout(rebuildTimer);
@@ -490,7 +495,7 @@ async function download() {
   } catch (error) {
     alert(error.message);
   } finally {
-    button.disabled = document.body.inert = false;
+    lock(false);
     setTimeout(() => bar.classList.add('hidden'), 1500);
   }
 }
