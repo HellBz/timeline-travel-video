@@ -3,7 +3,9 @@
 Erstellt aus Google-Maps-Zeitachsen ein vertikales Reisevideo (9:16, MP4) direkt im Browser.
 Die Standortdatei bleibt auf dem Gerät, nur Kartenkacheln kommen aus dem Internet.
 
-## Starten
+Online: https://hellbz.github.io/timeline-travel-video/
+
+## Lokal starten
 
 ```
 npm install
