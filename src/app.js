@@ -4,11 +4,13 @@ import { dayOf, hav, mergeFiles, parseTimeline, planDays } from './core.js';
 import { buildTrips, cityNamer, detectTrips, suggestHome } from './trips.js';
 import { FONTS, MAPS, TravelRenderer } from './renderer.js';
 import { exportMp4 } from './exporter.js';
+import { LANGUAGES, collect, language, locale, pickLanguage, setLanguage, tr } from './i18n.js';
 
 const app = document.querySelector('#app');
 app.innerHTML = `
   <header><div class="brand"><span class="brand-mark">R</span><b>Reise-Timeline</b><small>Deine Wege. Dein Film.</small></div>
     <span class="privacy">Alles bleibt auf diesem Gerät</span>
+    <select id="language" aria-label="Sprache">${Object.entries(LANGUAGES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
     <button class="soft menu-open hidden" id="menu-open" aria-controls="menu" aria-expanded="false">☰ Menü</button></header>
   <main>
     <section id="empty" class="empty">
@@ -102,10 +104,35 @@ let playStart = 0;
 let playAt = 0;
 
 const placesReady = fetch('places.json').then((r) => r.json()).then((places) => {
-  state.places = places;
-  state.namer = cityNamer(places);
-  $('#places').innerHTML = places.slice(0, 12000).map((p) => `<option value="${esc(p[0])}"></option>`).join('');
+  state.rawPlaces = places;
+  localizePlaces();
 });
+
+// Einträge: [Name, Breite, Länge, Einwohner, Land, englischer Name falls abweichend]
+function localizePlaces() {
+  const english = language() !== 'de';
+  state.places = state.rawPlaces.map((p) => (english && p[5] ? [p[5], ...p.slice(1)] : p));
+  state.namer = cityNamer(state.places);
+  $('#places').innerHTML = state.places.slice(0, 12000).map((p) => `<option value="${esc(p[0])}"></option>`).join('');
+}
+
+async function changeLanguage(next) {
+  const before = state.trips.flatMap((t) => [t.from, t.destination, ...t.stops]).filter((p) => p?.p);
+  setLanguage(next);
+  if (!state.rawPlaces) return;
+  localizePlaces();
+  if (!state.files.length) return;
+  for (const edits of [state.edits.placeName, state.edits.placeHidden]) {
+    for (const { name, p } of before) {
+      const renamed = state.namer.city(p)?.name;
+      if (renamed && renamed !== name && name in edits) { edits[renamed] = edits[name]; delete edits[name]; }
+    }
+  }
+  const home = state.rawPlaces.find((p) => p[0] === state.homeName || p[5] === state.homeName);
+  state.homeName = home ? (next !== 'de' && home[5]) || home[0] : tr('Mein Zuhause');
+  $('#home').value = state.homeName;
+  await rebuild();
+}
 
 function bind() {
   $('#files').addEventListener('change', (e) => loadFiles(e.target.files));
@@ -127,6 +154,7 @@ function bind() {
   $('#play').onclick = togglePlay;
   $('#scrub').addEventListener('input', () => { setPlaying(false); draw((+$('#scrub').value / 1000) * renderer.duration); });
   $('#download').onclick = download;
+  $('#language').onchange = (e) => { localStorage.setItem('language', e.target.value); changeLanguage(e.target.value); };
   $('#menu-open').onclick = () => toggleMenu(true);
   for (const id of ['menu-close', 'menu-backdrop']) $('#' + id).onclick = () => toggleMenu(false);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleMenu(false); });
@@ -140,7 +168,7 @@ function toggleMenu(open) {
 async function loadFiles(fileList) {
   const list = [...fileList].filter((f) => /\.json$/i.test(f.name));
   if (!list.length) return;
-  $('#drop strong').textContent = 'Dateien werden gelesen …';
+  $('#drop strong').textContent = tr('Dateien werden gelesen …');
   const results = await Promise.all(list.map(async (file) => {
     try {
       return parseTimeline(JSON.parse(await file.text()), file.name);
@@ -155,7 +183,7 @@ async function loadFiles(fileList) {
   state.plan = planDays(state.files);
   state.home = suggestHome(state.files);
   const city = state.namer.city(state.home) || state.namer.town(state.home);
-  state.homeName = city?.name || 'Mein Zuhause';
+  state.homeName = city?.name || tr('Mein Zuhause');
   $('#home').value = state.homeName;
   setupPeriod();
   $('#empty').classList.add('hidden');
@@ -201,8 +229,8 @@ async function rebuild() {
   renderConflicts(from, to);
   renderTrips();
   renderMapChoices();
-  $('#file-count').textContent = `${state.files.length} ${state.files.length === 1 ? 'Datei' : 'Dateien'}`;
-  $('#trip-count').textContent = `${state.trips.filter((t) => !t.hidden).length} erkannt`;
+  $('#file-count').textContent = `${state.files.length} ${tr(state.files.length === 1 ? 'Datei' : 'Dateien')}`;
+  $('#trip-count').textContent = `${state.trips.filter((t) => !t.hidden).length} ${tr('erkannt')}`;
   await updateRenderer();
 }
 
@@ -212,7 +240,7 @@ function renderMonths(from, to) {
   $('#months').innerHTML = months.map((m) => {
     const days = [...state.plan].filter(([d]) => d.startsWith(m));
     const conflict = days.some(([d, x]) => x.conflict && !state.confirmed[d]);
-    return `<span class="${days.length ? 'has' : ''} ${conflict ? 'bad' : ''}" title="${days.length ? `${days.length} Tage vorhanden` : 'Keine Daten'}">${new Date(m + '-02').toLocaleDateString('de-DE', { month: 'narrow' })}</span>`;
+    return `<span class="${days.length ? 'has' : ''} ${conflict ? 'bad' : ''}" title="${days.length ? `${days.length} ${tr('Tage vorhanden')}` : tr('Keine Daten')}">${new Date(m + '-02').toLocaleDateString(locale(), { month: 'narrow' })}</span>`;
   }).join('');
 }
 
@@ -221,12 +249,12 @@ function renderConflicts(from, to) {
   $('#conflict-section').classList.toggle('hidden', !conflicts.length);
   $('#menu-open').classList.toggle('alert', unresolvedConflicts());
   const open = conflicts.filter(([d]) => !state.confirmed[d]).length;
-  $('#conflict-count').textContent = open ? `${open} offen` : 'gelöst';
+  $('#conflict-count').textContent = open ? `${open} ${tr('offen')}` : tr('gelöst');
   $('#conflicts').innerHTML = conflicts.map(([d, p]) => `
     <div class="conflict ${state.confirmed[d] ? 'resolved' : ''}">
-      <b>${new Date(d + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</b>
+      <b>${new Date(d + 'T12:00:00').toLocaleDateString(locale(), { weekday: 'short', day: '2-digit', month: '2-digit' })}</b>
       <select data-conflict="${d}">${p.files.map((x) => `<option value="${x.i}"${(state.choice[d] ?? p.pick) === x.i ? ' selected' : ''}>${esc(state.files[x.i].name)} · ${Math.round(x.km)} km</option>`).join('')}</select>
-      <button data-confirm="${d}">${state.confirmed[d] ? '✓' : 'Bestätigen'}</button>
+      <button data-confirm="${d}">${state.confirmed[d] ? '✓' : tr('Bestätigen')}</button>
     </div>`).join('');
   document.querySelectorAll('[data-conflict]').forEach((el) => el.onchange = () => { state.choice[el.dataset.conflict] = +el.value; state.confirmed[el.dataset.conflict] = false; rebuild(); });
   document.querySelectorAll('[data-confirm]').forEach((el) => el.onclick = () => { state.confirmed[el.dataset.confirm] = true; rebuild(); });
@@ -237,21 +265,21 @@ function renderTrips() {
     <article class="trip ${t.hidden ? 'off' : ''}" data-trip="${t.id}">
       <input class="color" type="color" value="${t.color}" data-color="${t.id}">
       <div class="trip-main"><input class="trip-name" value="${esc(t.name)}" data-name="${t.id}">
-        <small>${dateRange(t)} · ${Math.round(t.km).toLocaleString('de-DE')} km</small>
+        <small>${dateRange(t)} · ${Math.round(t.km).toLocaleString(locale())} km</small>
         <div class="trip-actions">
-          <select data-mode="${t.id}"><option value="">Verkehrsmittel automatisch</option>${modeOptions(t.mode)}</select>
-          ${i ? `<button data-join="${t.id}" data-target="${state.trips[i - 1].id}">Mit vorheriger verbinden</button>` : ''}
+          <select data-mode="${t.id}"><option value="">${tr('Verkehrsmittel automatisch')}</option>${modeOptions(t.mode)}</select>
+          ${i ? `<button data-join="${t.id}" data-target="${state.trips[i - 1].id}">${tr('Mit vorheriger verbinden')}</button>` : ''}
         </div>
-        <details class="place-names" data-places="${t.id}" ${state.openPlaces[t.id] ? 'open' : ''}><summary>Ortsnamen</summary>
+        <details class="place-names" data-places="${t.id}" ${state.openPlaces[t.id] ? 'open' : ''}><summary>${tr('Ortsnamen')}</summary>
           <select data-labels="${t.id}">${labelOptions(t.labels)}</select>
-          ${t.places.map((p) => `<div><input type="checkbox" aria-label="${esc(p.name)} anzeigen" data-place-show="${esc(p.name)}" ${p.hidden ? '' : 'checked'}><input aria-label="Name für ${esc(p.name)}" value="${esc(p.text)}" data-place-name="${esc(p.name)}"></div>`).join('')}
+          ${t.places.map((p) => `<div><input type="checkbox" aria-label="${esc(p.name)} ${tr('anzeigen')}" data-place-show="${esc(p.name)}" ${p.hidden ? '' : 'checked'}><input aria-label="${tr('Name für')} ${esc(p.name)}" value="${esc(p.text)}" data-place-name="${esc(p.name)}"></div>`).join('')}
         </details>
       </div>
       <label class="switch"><input type="checkbox" data-visible="${t.id}" ${t.hidden ? '' : 'checked'}><i></i></label>
     </article>`).join('');
   const side = state.chunks.filter((c) => c.side);
-  if (side.length) $('#trips').insertAdjacentHTML('beforeend', `<details class="side-trips"><summary>${side.length} Ausflüge prüfen</summary>${side.map((c) => `
-    <label><input type="checkbox" data-own="${c.id}" ${(state.edits.own[c.id] ?? c.own) ? 'checked' : ''}><span>${c.dest.name} · ${Math.round(c.acts.reduce((s, a) => s + a.km, 0))} km ${c.nights ? `· ${c.nights} Nacht` : '· Tagesausflug'}</span></label>`).join('')}</details>`);
+  if (side.length) $('#trips').insertAdjacentHTML('beforeend', `<details class="side-trips"><summary>${side.length} ${tr('Ausflüge prüfen')}</summary>${side.map((c) => `
+    <label><input type="checkbox" data-own="${c.id}" ${(state.edits.own[c.id] ?? c.own) ? 'checked' : ''}><span>${c.dest.name} · ${Math.round(c.acts.reduce((s, a) => s + a.km, 0))} km ${c.nights ? `· ${c.nights} ${tr(c.nights === 1 ? 'Nacht' : 'Nächte')}` : `· ${tr('Tagesausflug')}`}</span></label>`).join('')}</details>`);
   document.querySelectorAll('[data-name]').forEach((e) => e.onchange = () => { state.edits.name[e.dataset.name] = e.value; rebuild(); });
   document.querySelectorAll('[data-color]').forEach((e) => e.oninput = () => { state.edits.color[e.dataset.color] = e.value; scheduleRender(); });
   document.querySelectorAll('[data-visible]').forEach((e) => e.onchange = () => { state.edits.hidden[e.dataset.visible] = !e.checked; rebuild(); });
@@ -265,7 +293,7 @@ function renderTrips() {
 }
 
 function renderMapChoices() {
-  $('#map-grid').innerHTML = Object.entries(MAPS).map(([key, m]) => `<button data-map="${key}" class="${key === state.map ? 'selected' : ''}"><i class="${key}"></i><span><b>${m.label}</b><small>${m.note}</small></span></button>`).join('');
+  $('#map-grid').innerHTML = Object.entries(MAPS).map(([key, m]) => `<button data-map="${key}" class="${key === state.map ? 'selected' : ''}"><i class="${key}"></i><span><b>${tr(m.label)}</b><small>${tr(m.note)}</small></span></button>`).join('');
   document.querySelectorAll('[data-map]').forEach((el) => el.onclick = async () => { state.map = el.dataset.map; await renderer.setProvider(state.map); renderMapChoices(); scheduleRender(); });
 }
 
@@ -276,7 +304,7 @@ async function updateRenderer() {
   const titleFont = $('#font').value;
   const textFont = $('#font-all').checked ? titleFont : 'Inter';
   await Promise.all([titleFont, textFont].map((f) => document.fonts.load(`50px ${f}`)));
-  if (state.title === null) $('#title').value = `Meine Reise-Timeline ${period()[0].slice(0, 4)}`;
+  if (state.title === null) $('#title').value = `${tr('Meine Reise-Timeline')} ${period()[0].slice(0, 4)}`;
   renderer.configure(trips, {
     title: state.title ?? $('#title').value, titleFont, textFont,
     home: state.home, marker: $('#marker').value, camera,
@@ -284,15 +312,15 @@ async function updateRenderer() {
     privacy: $('#privacy').checked, modes: $('#mode-summary').checked,
     labels: $('#labels').value, attribution: $('#attribution').value,
   });
-  $('#length').textContent = `${Math.round(renderer.duration)} Sekunden`;
-  $('#summary').textContent = `${trips.length} Reisen · ${Math.round(trips.reduce((s, t) => s + t.km, 0)).toLocaleString('de-DE')} km`;
+  $('#length').textContent = `${Math.round(renderer.duration)} ${tr('Sekunden')}`;
+  $('#summary').textContent = `${trips.length} ${tr(trips.length === 1 ? 'Reise' : 'Reisen')} · ${Math.round(trips.reduce((s, t) => s + t.km, 0)).toLocaleString(locale())} km`;
   $('#download').disabled = !trips.length || unresolvedConflicts();
-  $('#export-note').textContent = unresolvedConflicts() ? 'Bitte zuerst die roten Kollisionen bestätigen' : 'Ohne Ton, bereit für Reels und Stories';
+  $('#export-note').textContent = tr(unresolvedConflicts() ? 'Bitte zuerst die roten Kollisionen bestätigen' : 'Ohne Ton, bereit für Reels und Stories');
   const attr = MAPS[state.map].attribution;
   $('#attribution-note').classList.toggle('hidden', !attr);
   $('#attribution-note').textContent = attr
-    ? ($('#attribution').value === 'description' ? `Für die Postbeschreibung kopieren: ${attr}` : `Kartenhinweis auf der Schlusskarte: ${attr}`)
-    : 'Diese Karte braucht keinen verpflichtenden Kartenhinweis.';
+    ? ($('#attribution').value === 'description' ? `${tr('Für die Postbeschreibung kopieren:')} ${attr}` : `${tr('Kartenhinweis auf der Schlusskarte:')} ${attr}`)
+    : tr('Diese Karte braucht keinen verpflichtenden Kartenhinweis.');
   await draw((+$('#scrub').value / 1000) * renderer.duration);
 }
 
@@ -339,11 +367,11 @@ async function download() {
   try {
     const blob = await exportMp4(renderer, 30, (p) => {
       bar.querySelector('i').style.width = `${p * 100}%`;
-      bar.querySelector('span').textContent = `Video wird erstellt … ${Math.round(p * 100)} %`;
+      bar.querySelector('span').textContent = `${tr('Video wird erstellt …')} ${Math.round(p * 100)} %`;
     });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `Reise-Timeline-${period()[0].slice(0, 4)}.mp4`;
+    a.download = `${tr('Reise-Timeline').replace(' ', '-')}-${period()[0].slice(0, 4)}.mp4`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   } catch (error) {
@@ -361,21 +389,24 @@ function unresolvedConflicts() {
 
 function modeOptions(selected) {
   const modes = { car: 'Auto', motorcycle: 'Motorrad', bike: 'Fahrrad', walk: 'Zu Fuß', bus: 'Bus', tram: 'Straßenbahn', train: 'Bahn', ship: 'Schiff', plane: 'Flugzeug' };
-  return Object.entries(modes).map(([k, v]) => `<option value="${k}"${selected === k ? ' selected' : ''}>${v}</option>`).join('');
+  return Object.entries(modes).map(([k, v]) => `<option value="${k}"${selected === k ? ' selected' : ''}>${tr(v)}</option>`).join('');
 }
 
 function labelOptions(selected) {
   const labels = { '': 'Wie im ganzen Video', end: 'Start und Ziel', important: 'Wichtige Zwischenorte', all: 'Alle erkannten Orte', none: 'Aus' };
-  return Object.entries(labels).map(([k, v]) => `<option value="${k}"${(selected || '') === k ? ' selected' : ''}>${v}</option>`).join('');
+  return Object.entries(labels).map(([k, v]) => `<option value="${k}"${(selected || '') === k ? ' selected' : ''}>${tr(v)}</option>`).join('');
 }
 
 function dateRange(t) {
   const o = { day: 'numeric', month: 'short' };
-  return `${new Date(t.t0).toLocaleDateString('de-DE', o)}–${new Date(t.t1).toLocaleDateString('de-DE', o)}`;
+  return `${new Date(t.t0).toLocaleDateString(locale(), o)}–${new Date(t.t1).toLocaleDateString(locale(), o)}`;
 }
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[x]);
 }
 
+collect(app);
+$('#language').value = pickLanguage(localStorage.getItem('language'), navigator.languages);
+setLanguage($('#language').value);
 bind();

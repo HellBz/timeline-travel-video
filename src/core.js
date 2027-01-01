@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // Lokale Zeit wird durchgehend als "UTC-Millisekunden der Wanduhr" geführt.
 export const DAY = 864e5;
 export const HOME_TOUCH = 1.5;
@@ -84,7 +85,7 @@ export function parseTimeline(json, name = 'Datei') {
       }
     }
   } else {
-    throw new Error('Das ist kein Google-Zeitachsen-Export. Erwartet wird Zeitachse.json, Timeline.json oder location-history.json.');
+    throw new Error(tr('Das ist kein Google-Zeitachsen-Export. Erwartet wird Zeitachse.json, Timeline.json oder location-history.json.'));
   }
   pts.sort((x, y) => x[0] - y[0]);
   acts.sort((x, y) => x.t0 - y.t0);
@@ -100,7 +101,7 @@ export function parseTimeline(json, name = 'Datei') {
     a.line = despike(a.line);
     if (!a.km) for (let i = 1; i < a.line.length; i++) a.km += hav(a.line[i - 1], a.line[i]);
   }
-  if (!acts.length && !visits.length) throw new Error('Die Datei enthält keine Besuche oder Wege.');
+  if (!acts.length && !visits.length) throw new Error(tr('Die Datei enthält keine Besuche oder Wege.'));
   return { name, acts, visits, days: dayStats(acts, visits) };
 }
 

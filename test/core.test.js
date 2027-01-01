@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dayOf, mergeFiles, parseTimeline, planDays } from '../src/core.js';
+import { pickLanguage } from '../src/i18n.js';
 import { buildTrips, cityNamer, detectTrips, roundSum } from '../src/trips.js';
 
 const at = (s) => Date.parse(s + 'Z');
@@ -51,4 +52,11 @@ test('trennt einen Ausflug mit Übernachtung von einer Zwischenbasis', () => {
   const trips = buildTrips(chunks);
   assert.deepEqual(trips.map((t) => t.name), ['Dresden', 'Prag']);
   assert.deepEqual(roundSum(trips.map((t) => t.km)), [550, 300]);
+});
+
+test('nimmt die Browsersprache und sonst Englisch', () => {
+  assert.equal(pickLanguage(null, ['de-AT', 'en']), 'de');
+  assert.equal(pickLanguage(null, ['fr-FR', 'de']), 'de');
+  assert.equal(pickLanguage(null, ['fr-FR']), 'en');
+  assert.equal(pickLanguage('de', ['en-US']), 'de');
 });

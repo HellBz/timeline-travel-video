@@ -1,3 +1,4 @@
+import { locale, tr } from './i18n.js';
 import maplibregl from 'maplibre-gl';
 import {
   mdiAirplane, mdiBike, mdiBus, mdiCar, mdiFerry, mdiMotorbike,
@@ -91,7 +92,7 @@ const hex = (s, a = 1) => {
   const n = parseInt(s.slice(1), 16);
   return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
 };
-const kmText = (v) => Math.round(v).toLocaleString('de-DE') + ' km';
+const kmText = (v) => Math.round(v).toLocaleString(locale()) + ' km';
 
 export class TravelRenderer {
   constructor(mapElement, canvas) {
@@ -397,7 +398,7 @@ export class TravelRenderer {
     c.fillText(kmText(state.doneKm), W / 2, 178);
     c.fillStyle = '#fff';
     c.font = `600 34px ${this.options.textFont}`;
-    const sub = state.active ? `${state.active.trip.name} · ${formatDates(state.active.trip.t0, state.active.trip.t1)}` : `${this.trips.length} Reisen`;
+    const sub = state.active ? `${state.active.trip.name} · ${formatDates(state.active.trip.t0, state.active.trip.t1)}` : `${this.trips.length} ${tr(this.trips.length === 1 ? 'Reise' : 'Reisen')}`;
     c.fillText(sub, W / 2, 232);
     if (this.options.title) {
       const font = this.options.titleFont;
@@ -409,8 +410,9 @@ export class TravelRenderer {
     if (state.active) {
       c.font = `700 48px ${this.options.textFont}`;
       c.fillStyle = '#fff';
-      c.fillText('REISE NACH ', W / 2 - c.measureText(state.active.trip.name).width / 2, H - 205);
-      const x = W / 2 + c.measureText('REISE NACH ').width / 2;
+      const tripTo = `${tr('REISE NACH')} `;
+      c.fillText(tripTo, W / 2 - c.measureText(state.active.trip.name).width / 2, H - 205);
+      const x = W / 2 + c.measureText(tripTo).width / 2;
       c.fillStyle = state.active.trip.color;
       c.fillText(state.active.trip.name, x, H - 205);
     }
@@ -454,7 +456,7 @@ export class TravelRenderer {
       this.trips.forEach((t) => Object.entries(t.modes).forEach(([m, km]) => { modes[m] = (modes[m] || 0) + km; }));
       const names = { car: 'Auto', motorcycle: 'Motorrad', bike: 'Rad', walk: 'Zu Fuß', bus: 'Bus', tram: 'Tram', train: 'Bahn', ship: 'Schiff', plane: 'Flug' };
       const text = Object.entries(modes).filter(([, km]) => km >= 1).sort((a, b) => b[1] - a[1]).slice(0, 4)
-        .map(([m, km]) => `${names[m] || 'Sonstiges'} ${kmText(km)}`).join('  ·  ');
+        .map(([m, km]) => `${tr(names[m] || 'Sonstiges')} ${kmText(km)}`).join('  ·  ');
       c.textAlign = 'center';
       c.fillStyle = '#c1cad7';
       c.font = `500 21px ${this.options.textFont}`;
@@ -485,7 +487,7 @@ function roundRect(c, x, y, w, h, r) {
 
 function formatDates(a, b) {
   const opts = { day: 'numeric', month: 'short' };
-  return `${new Date(a).toLocaleDateString('de-DE', opts)}–${new Date(b).toLocaleDateString('de-DE', opts)}`;
+  return `${new Date(a).toLocaleDateString(locale(), opts)}–${new Date(b).toLocaleDateString(locale(), opts)}`;
 }
 
 function overlap(b, size, q) {

@@ -1,6 +1,7 @@
 # Reise-Timeline
 
 Erstellt aus Google-Maps-Zeitachsen ein vertikales Reisevideo (9:16, MP4) direkt im Browser.
+Oberfläche und Video gibt es auf Deutsch und Englisch, Standard ist die Browsersprache (Texte in `src/i18n.js`).
 Die Standortdatei bleibt auf dem Gerät, nur Kartenkacheln kommen aus dem Internet.
 
 Online: https://hellbz.github.io/timeline-travel-video/
