@@ -438,7 +438,7 @@ function scheduleRender() {
 async function draw(t) {
   if (!renderer) return;
   if (!renderer.trips?.length) {
-    renderer.ctx.clearRect(0, 0, renderer.canvas.width, renderer.canvas.height);
+    renderer.clear();
     return;
   }
   await renderer.draw(t);

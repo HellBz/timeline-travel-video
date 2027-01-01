@@ -212,6 +212,11 @@ export class TravelRenderer {
     return { doneKm, active, progress };
   }
 
+  clear() {
+    this.renderToken++;
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+  }
+
   async draw(t, waitForMap = false) {
     t = Math.max(0, Math.min(this.duration, t));
     const token = ++this.renderToken;
