@@ -277,7 +277,7 @@ function configureTeaser() {
   const home = suggestHome([file]);
   const data = mergeFiles([file], planDays([file]), {}, '2026-01-01', '2026-12-31');
   renderer.configure(buildTrips(detectTrips(data, home, state.namer)), {
-    title: `${tr('Meine Reise-Timeline')} 2026`, home, duration: '20', camera: 1,
+    title: `${tr('Meine Reise-Timeline')} 2026`, home, duration: '30', camera: 1,
   });
   if (teaser.still) drawTeaserStill();
 }

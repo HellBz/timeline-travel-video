@@ -64,14 +64,14 @@ test('uses the browser language and falls back to English', () => {
   assert.equal(pickLanguage('de', ['en-US']), 'de');
 });
 
-test('demo data yields four separate trips through the regular pipeline', () => {
+test('demo data yields eight separate trips through the regular pipeline', () => {
   const file = parseTimeline(demoTimeline(), 'Demo');
   const plan = planDays([file]);
   const places = JSON.parse(readFileSync(new URL('../public/places.json', import.meta.url)));
   const start = suggestHome([file]);
   const trips = buildTrips(detectTrips(mergeFiles([file], plan), start, cityNamer(places)));
   assert.deepEqual(start.map((x) => Math.round(x)), [54, 10]);
-  assert.deepEqual(trips.map((t) => t.destination.name), ['Amsterdam', 'Kopenhagen', 'Lissabon', 'Wien']);
+  assert.deepEqual(trips.map((t) => t.destination.name), ['Amsterdam', 'Paris', 'Rom', 'Kopenhagen', 'Oslo', 'Lissabon', 'Wien', 'Barcelona']);
   assert.ok([...plan.values()].every((p) => !p.conflict));
 });
 
