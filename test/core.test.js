@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { dayOf, mergeFiles, parseTimeline, planDays } from '../src/core.js';
+import { merc, planCamera, routePoint, tripProgress } from '../src/camera.js';
+import { dayOf, hav, mergeFiles, parseTimeline, planDays } from '../src/core.js';
 import { demoTimeline } from '../src/demo.js';
 import { pickLanguage } from '../src/i18n.js';
 import { buildTrips, cityNamer, detectTrips, roundSum, suggestHome } from '../src/trips.js';
@@ -72,4 +73,28 @@ test('demo data yields four separate trips through the regular pipeline', () => 
   assert.deepEqual(start.map((x) => Math.round(x)), [54, 10]);
   assert.deepEqual(trips.map((t) => t.destination.name), ['Amsterdam', 'Kopenhagen', 'Lissabon', 'Wien']);
   assert.ok([...plan.values()].every((p) => !p.conflict));
+});
+
+test('keeps the marker on screen and zooms calmly', () => {
+  const data = parseTimeline(demoTimeline(), 'Demo');
+  const trips = buildTrips(detectTrips(data, suggestHome([data]), { city: (p) => ({ name: String(p), p }) }));
+  let at = 1.2;
+  const slots = trips.map((trip) => {
+    const lines = trip.parts.flatMap((part) => part.acts).map((act) => {
+      const lengths = [0];
+      for (let i = 1; i < act.line.length; i++) lengths.push(lengths.at(-1) + hav(act.line[i - 1], act.line[i]));
+      return { line: act.line, lengths, geo: lengths.at(-1), km: act.km };
+    });
+    return { start: at, end: (at += 3.6), lead: 1, km: trip.km, lines };
+  });
+  for (const strength of [0, 1, 3.6]) {
+    const camera = planCamera(slots, { duration: at + 3.2, endSeconds: 3.2, strength });
+    for (const slot of slots) for (let t = slot.start + slot.lead; t <= slot.end; t += 1 / 30) {
+      const { center, zoom } = camera(t), size = 512 * 2 ** zoom;
+      const c = merc(center), p = merc(routePoint(slot.lines, slot.km * tripProgress(slot, t)));
+      const x = 540 + (p[0] - c[0]) * size, y = 960 + (p[1] - c[1]) * size;
+      assert.ok(x > 60 && x < 1020 && y > 340 && y < 1680, `marker at ${x}, ${y} (t=${t}, strength=${strength})`);
+      assert.ok(Math.abs(camera(t + 1 / 30).zoom - zoom) < 0.15, `zoom jumps at ${t}`);
+    }
+  }
 });
