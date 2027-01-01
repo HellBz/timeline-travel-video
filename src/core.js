@@ -1,5 +1,5 @@
 import { tr } from './i18n.js';
-// Lokale Zeit wird durchgehend als "UTC-Millisekunden der Wanduhr" geführt.
+// Local time is represented throughout as wall-clock time in UTC milliseconds.
 export const DAY = 864e5;
 export const HOME_TOUCH = 1.5;
 export const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
@@ -143,7 +143,7 @@ function dayStats(acts, visits) {
   return days;
 }
 
-// Ein Tag ist ein Konflikt, wenn zwei Handys zur selben Stunde mehr als 5 km auseinander sind.
+// A day is a conflict when two phones are more than 5 km apart in the same hour.
 export function planDays(files) {
   const all = new Map();
   files.forEach((f, i) => f.days.forEach((s, d) => (all.get(d) || all.set(d, []).get(d)).push({ i, s })));

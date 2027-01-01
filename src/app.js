@@ -1,5 +1,6 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
+import { demoTimeline } from './demo.js';
 import { dayOf, hav, mergeFiles, parseTimeline, planDays } from './core.js';
 import { buildTrips, cityNamer, detectTrips, suggestHome } from './trips.js';
 import { FONTS, MAPS, TravelRenderer } from './renderer.js';
@@ -19,17 +20,32 @@ app.innerHTML = `
         <h1>Ein Jahr unterwegs.<br><i>In einem Film.</i></h1>
         <p>Ziehe deine Zeitachsen-Dateien hier hinein. Das Tool erkennt Reisen, Kilometer und Verkehrsmittel automatisch.</p>
       </div>
-      <label class="drop" id="drop">
-        <input id="files" type="file" accept=".json,application/json" multiple>
-        <span class="upload-icon">↑</span><strong>Zeitachsen-Dateien auswählen</strong>
-        <small>Mehrere Handys erlaubt · JSON · bleibt lokal</small>
-      </label>
-      <details><summary>Wo finde ich die Datei?</summary><p>Google Maps auf dem Handy → Profilbild → Meine Zeitachse → Einstellungen → Zeitachsendaten exportieren.</p></details>
+      <div class="teaser" id="teaser">
+        <div class="phone" id="phone">
+          <div id="map"></div><canvas id="canvas" width="1080" height="1920"></canvas>
+          <button id="play" aria-label="Vorschau abspielen">▶</button>
+        </div>
+        <small>Beispiel mit erfundenen Reisen</small>
+        <small id="teaser-attribution"></small>
+      </div>
+      <div class="start">
+        <label class="drop" id="drop">
+          <input id="files" type="file" accept=".json,application/json" multiple>
+          <span class="upload-icon">↑</span><strong>Zeitachsen-Dateien auswählen</strong>
+          <small>Mehrere Handys erlaubt · JSON · bleibt lokal</small>
+        </label>
+        <button class="soft show-demo" id="show-demo">▶ Demo ansehen</button>
+        <details><summary>Wo finde ich die Datei?</summary><p>Google Maps auf dem Handy → Profilbild → Meine Zeitachse → Einstellungen → Zeitachsendaten exportieren.</p></details>
+      </div>
     </section>
     <section id="studio" class="studio hidden">
       <div class="menu-backdrop" id="menu-backdrop"></div>
       <aside id="menu">
         <div class="aside-title"><div><span id="file-count"></span><h2>Dein Reisejahr</h2></div><button class="ghost" id="add-files">+ Datei</button><button class="ghost menu-close" id="menu-close" aria-label="Menü schließen">✕</button></div>
+        <div class="section demo-note hidden" id="demo-note">
+          <span>Du siehst eine Demo mit erfundenen Reisen.</span>
+          <button class="primary" id="load-own">Eigene Zeitachse laden</button>
+        </div>
         <div class="section">
           <label>Zeitraum</label>
           <div class="row"><select id="year"></select><button class="soft" id="custom-dates">Von–Bis</button></div>
@@ -76,10 +92,6 @@ app.innerHTML = `
       </aside>
       <section class="preview-column">
         <div class="preview-top"><div><p class="eyebrow">Vorschau</p><h2 id="summary"></h2></div><span id="length"></span></div>
-        <div class="phone">
-          <div id="map"></div><canvas id="canvas" width="1080" height="1920"></canvas>
-          <button id="play" aria-label="Vorschau abspielen">▶</button>
-        </div>
         <input id="scrub" type="range" min="0" max="1000" value="0">
         <div class="export-row">
           <div><b>MP4 · 1080 × 1920 · 9:16</b><small id="export-note">Ohne Ton, bereit für Reels und Stories</small></div>
@@ -95,10 +107,11 @@ const $ = (s) => document.querySelector(s);
 const state = {
   files: [], plan: new Map(), choice: {}, confirmed: {}, places: [], namer: null,
   home: null, homeRadius: 1.5, homeName: '', chunks: [], edits: { own: {}, hidden: {}, name: {}, color: {}, mode: {}, join: {}, labels: {}, placeName: {}, placeHidden: {} },
-  trips: [], title: null, map: 'satellite', playing: false, customDates: false, openPlaces: {},
+  trips: [], title: null, map: 'satellite', playing: false, customDates: false, openPlaces: {}, demo: false,
 };
 
 let renderer;
+let teaser = null;
 let rebuildTimer;
 let playStart = 0;
 let playAt = 0;
@@ -108,7 +121,7 @@ const placesReady = fetch('places.json').then((r) => r.json()).then((places) => 
   localizePlaces();
 });
 
-// Einträge: [Name, Breite, Länge, Einwohner, Land, englischer Name falls abweichend]
+// Entries: [name, latitude, longitude, population, country, English name if different]
 function localizePlaces() {
   const english = language() !== 'de';
   state.places = state.rawPlaces.map((p) => (english && p[5] ? [p[5], ...p.slice(1)] : p));
@@ -121,6 +134,7 @@ async function changeLanguage(next) {
   setLanguage(next);
   if (!state.rawPlaces) return;
   localizePlaces();
+  if (teaser && renderer?.trips) configureTeaser();
   if (!state.files.length) return;
   for (const edits of [state.edits.placeName, state.edits.placeHidden]) {
     for (const { name, p } of before) {
@@ -137,6 +151,8 @@ async function changeLanguage(next) {
 function bind() {
   $('#files').addEventListener('change', (e) => loadFiles(e.target.files));
   $('#add-files').onclick = () => $('#files').click();
+  $('#load-own').onclick = () => $('#files').click();
+  $('#show-demo').onclick = showDemo;
   const drop = $('#drop');
   for (const type of ['dragenter', 'dragover']) drop.addEventListener(type, (e) => { e.preventDefault(); drop.classList.add('drag'); });
   for (const type of ['dragleave', 'drop']) drop.addEventListener(type, (e) => { e.preventDefault(); drop.classList.remove('drag'); });
@@ -177,19 +193,99 @@ async function loadFiles(fileList) {
       return null;
     }
   }));
+  const files = results.filter(Boolean);
+  if (!files.length) return;
+  if (state.demo) resetProject();
+  await openStudio(files);
+}
+
+async function showDemo() {
+  if (state.demo) return;
+  state.demo = true;
+  await openStudio([parseTimeline(demoTimeline(), 'Demo')]);
+  if (state.demo && !state.playing) togglePlay();
+}
+
+function resetProject() {
+  setPlaying(false);
+  Object.assign(state, { demo: false, files: [], choice: {}, confirmed: {}, homeRadius: 1.5, customDates: false, openPlaces: {} });
+  for (const key of Object.keys(state.edits)) state.edits[key] = {};
+  $('#dates').classList.add('hidden');
+  $('#scrub').value = 0;
+}
+
+function ensureRenderer() {
+  return (renderer ||= new TravelRenderer($('#map'), $('#canvas')));
+}
+
+async function startTeaser() {
+  const run = teaser = { visible: false, timer: 0 };
+  try {
+    ensureRenderer();
+    await Promise.all([placesReady, renderer.ready, document.fonts.load('50px TravelSerif'), document.fonts.load('50px Inter')]);
+    if (teaser !== run) return;
+    const map = navigator.connection?.saveData ? 'atlas' : 'satellite';
+    await renderer.setProvider(map);
+    if (teaser !== run) return;
+    $('#teaser-attribution').textContent = MAPS[map].attribution;
+    configureTeaser();
+  } catch (error) {
+    console.warn(error);
+    if (teaser === run) $('#teaser').classList.add('hidden');
+    return;
+  }
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    await renderer.draw(renderer.duration * 0.45, true);
+    return;
+  }
+  run.observer = new IntersectionObserver(([entry]) => { run.visible = entry.isIntersecting; });
+  run.observer.observe($('#phone'));
+  // 25 fps and no drawing while off-screen keep battery use low.
+  let t = 0, last = performance.now();
+  const step = async () => {
+    const now = performance.now(), active = run.visible && !document.hidden;
+    if (active) {
+      t = (t + Math.min(0.1, (now - last) / 1000)) % renderer.duration;
+      await renderer.draw(t);
+    }
+    last = now;
+    if (teaser === run) run.timer = setTimeout(step, active ? Math.max(0, 40 - (performance.now() - now)) : 300);
+  };
+  step();
+}
+
+function configureTeaser() {
+  const file = parseTimeline(demoTimeline(), 'Demo');
+  const home = suggestHome([file]);
+  const data = mergeFiles([file], planDays([file]), {}, '2026-01-01', '2026-12-31');
+  renderer.configure(buildTrips(detectTrips(data, home, state.namer)), {
+    title: `${tr('Meine Reise-Timeline')} 2026`, home, duration: '20', camera: 1,
+  });
+}
+
+function stopTeaser() {
+  if (!teaser) return;
+  clearTimeout(teaser.timer);
+  teaser.observer?.disconnect();
+  teaser = null;
+}
+
+async function openStudio(files) {
+  stopTeaser();
   await placesReady;
-  state.files.push(...results.filter(Boolean));
-  if (!state.files.length) return;
+  state.files.push(...files);
   state.plan = planDays(state.files);
   state.home = suggestHome(state.files);
   const city = state.namer.city(state.home) || state.namer.town(state.home);
   state.homeName = city?.name || tr('Mein Zuhause');
   $('#home').value = state.homeName;
   setupPeriod();
+  $('#demo-note').classList.toggle('hidden', !state.demo);
+  $('.preview-top').after($('#phone'));
   $('#empty').classList.add('hidden');
   $('#studio').classList.remove('hidden');
   $('#menu-open').classList.remove('hidden');
-  if (!renderer) renderer = new TravelRenderer($('#map'), $('#canvas'));
+  ensureRenderer();
   await renderer.ready;
   await renderer.setProvider(state.map);
   await rebuild();
@@ -410,3 +506,4 @@ collect(app);
 $('#language').value = pickLanguage(localStorage.getItem('language'), navigator.languages);
 setLanguage($('#language').value);
 bind();
+startTeaser();

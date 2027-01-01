@@ -1,15 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { dayOf, mergeFiles, parseTimeline, planDays } from '../src/core.js';
+import { demoTimeline } from '../src/demo.js';
 import { pickLanguage } from '../src/i18n.js';
-import { buildTrips, cityNamer, detectTrips, roundSum } from '../src/trips.js';
+import { buildTrips, cityNamer, detectTrips, roundSum, suggestHome } from '../src/trips.js';
 
 const at = (s) => Date.parse(s + 'Z');
 const home = [49.01, 8.4], dresden = [51.05, 13.74], prague = [50.08, 14.42];
 const act = (start, end, a, b, km, mode = 'car') => ({ t0: at(start), t1: at(end), a, b, km, mode, line: [a, b] });
 const visit = (start, end, p) => ({ t0: at(start), t1: at(end), p, level: 0 });
 
-test('parst die aktuelle Android-Zeitachse', () => {
+test('parses the current Android timeline', () => {
   const data = parseTimeline({ semanticSegments: [
     { startTime: '2026-01-01T10:00:00+01:00', endTime: '2026-01-01T11:00:00+01:00', activity: {
       start: { latLng: '49.01°, 8.40°' }, end: { latLng: '50.11°, 8.68°' },
@@ -25,7 +27,7 @@ test('parst die aktuelle Android-Zeitachse', () => {
   assert.equal(dayOf(data.acts[0].t0), '2026-01-01');
 });
 
-test('wählt pro Tag eine Timeline und markiert Ortskonflikte', () => {
+test('picks one timeline per day and flags location conflicts', () => {
   const a = { name: 'A', acts: [], visits: [], days: new Map([['2026-03-01', { km: 30, pos: [[49, 8]] }]]) };
   const b = { name: 'B', acts: [], visits: [], days: new Map([['2026-03-01', { km: 80, pos: [[52, 13]] }]]) };
   const plan = planDays([a, b]);
@@ -34,7 +36,7 @@ test('wählt pro Tag eine Timeline und markiert Ortskonflikte', () => {
   assert.deepEqual(mergeFiles([a, b], plan).acts, []);
 });
 
-test('trennt einen Ausflug mit Übernachtung von einer Zwischenbasis', () => {
+test('separates an overnight excursion from an intermediate base', () => {
   const acts = [
     act('2026-12-20T08:00:00', '2026-12-20T14:00:00', home, dresden, 550),
     act('2026-12-27T08:00:00', '2026-12-27T10:00:00', dresden, prague, 150),
@@ -54,9 +56,20 @@ test('trennt einen Ausflug mit Übernachtung von einer Zwischenbasis', () => {
   assert.deepEqual(roundSum(trips.map((t) => t.km)), [550, 300]);
 });
 
-test('nimmt die Browsersprache und sonst Englisch', () => {
+test('uses the browser language and falls back to English', () => {
   assert.equal(pickLanguage(null, ['de-AT', 'en']), 'de');
   assert.equal(pickLanguage(null, ['fr-FR', 'de']), 'de');
   assert.equal(pickLanguage(null, ['fr-FR']), 'en');
   assert.equal(pickLanguage('de', ['en-US']), 'de');
+});
+
+test('demo data yields four separate trips through the regular pipeline', () => {
+  const file = parseTimeline(demoTimeline(), 'Demo');
+  const plan = planDays([file]);
+  const places = JSON.parse(readFileSync(new URL('../public/places.json', import.meta.url)));
+  const start = suggestHome([file]);
+  const trips = buildTrips(detectTrips(mergeFiles([file], plan), start, cityNamer(places)));
+  assert.deepEqual(start.map((x) => Math.round(x)), [54, 10]);
+  assert.deepEqual(trips.map((t) => t.destination.name), ['Amsterdam', 'Kopenhagen', 'Lissabon', 'Wien']);
+  assert.ok([...plan.values()].every((p) => !p.conflict));
 });

@@ -1,4 +1,4 @@
-// Deutsche Texte sind die Schlüssel. Weitere Sprachen: hier einen Block ergänzen.
+// German texts are the keys. To add a language, add a block here.
 const TEXTS = {
   en: {
     locale: 'en-GB',
@@ -12,6 +12,10 @@ const TEXTS = {
     'In einem Film.': 'In one film.',
     'Ziehe deine Zeitachsen-Dateien hier hinein. Das Tool erkennt Reisen, Kilometer und Verkehrsmittel automatisch.': 'Drop your Timeline files here. The tool detects trips, kilometres and means of transport automatically.',
     'Zeitachsen-Dateien auswählen': 'Choose Timeline files',
+    '▶ Demo ansehen': '▶ Show demo',
+    'Beispiel mit erfundenen Reisen': 'Example with invented trips',
+    'Du siehst eine Demo mit erfundenen Reisen.': 'You are viewing a demo with invented trips.',
+    'Eigene Zeitachse laden': 'Load your own Timeline',
     'Dateien werden gelesen …': 'Reading files …',
     'Mehrere Handys erlaubt · JSON · bleibt lokal': 'Multiple phones allowed · JSON · stays local',
     'Wo finde ich die Datei?': 'Where do I find the file?',
@@ -120,7 +124,7 @@ export const tr = (text) => TEXTS[lang]?.[text] ?? text;
 
 const nodes = [];
 
-// Merkt sich die deutschen Originale der festen Oberfläche, damit der Wechsel ohne Neuladen geht.
+// Remembers the German originals of the static UI so the language can change without a reload.
 export function collect(root) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {

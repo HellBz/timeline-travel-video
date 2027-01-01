@@ -16,7 +16,7 @@ export function cityNamer(places) {
     return out;
   };
   return {
-    // Bekannter Ort in der Umgebung: groß schlägt nah.
+    // Known place nearby: large beats close.
     city(p) {
       let best = null, s = 0;
       for (const c of near(p)) {
@@ -62,7 +62,7 @@ function nights(data) {
 const maxDist = (acts, p) => Math.max(0, ...acts.flatMap((a) => a.line.map((q) => hav(p, q))));
 const mid = (l) => [0, 1].map((k) => l.map((p) => p[k]).sort((a, b) => a - b)[l.length >> 1]);
 
-// Folgen von Wegen zwischen zwei Aufenthalten am Ankerpunkt.
+// Sequences of movements between two stays at the anchor point.
 function loops(acts, anchor, touch, visits = []) {
   const out = [];
   let cur = [];
@@ -92,14 +92,14 @@ function findBases(ns) {
   return g;
 }
 
-// Liefert Abschnitte ("chunks"). own=true heißt eigene Reise, sonst Teil von parent.
+// Returns chunks. own=true means a separate trip, otherwise part of parent.
 export function detectTrips(data, home, namer, { minKm = 50, homeTouch = HOME_TOUCH } = {}) {
   const ns = nights(data), chunks = [];
   let tid = 0;
   for (const acts of loops(data.acts, home, homeTouch, data.visits)) {
     if (maxDist(acts, home) < minKm) continue;
     const id = 't' + tid++, t0 = acts[0].t0, t1 = acts[acts.length - 1].t1;
-    // Nach der letzten Fahrt ohne Rückkehr läuft der Aufenthalt weiter.
+    // After a last leg without a return, the stay continues.
     const open = hav(acts[acts.length - 1].b, home) > homeTouch;
     const next = data.acts.find((a) => a.t0 > t1)?.t0 ?? Infinity;
     const my = ns.filter((n) => n.t > t0 && n.t < (open ? next : t1) && hav(n.p, home) > 15);
