@@ -4,6 +4,7 @@ import {
   mdiAirplane, mdiBike, mdiBus, mdiCar, mdiFerry, mdiMotorbike,
   mdiTrain, mdiTram, mdiWalk,
 } from '@mdi/js';
+import { ease, mix, planCamera, tripProgress } from './camera.js';
 import { hav } from './core.js';
 
 const asset = (file) => new URL(file, document.baseURI).href;
@@ -43,11 +44,14 @@ function raster(url, maxzoom) {
   return {
     version: 8,
     sources: {
+      // A few coarse tiles that stay loaded, so fast zooms never show gaps.
+      base: { type: 'raster', tiles: [url], tileSize: 256, maxzoom: 3 },
       map: { type: 'raster', tiles: [url], tileSize: 256, maxzoom },
       borders: { type: 'geojson', data: asset('borders.json') },
     },
     layers: [
-      { id: 'map', type: 'raster', source: 'map' },
+      { id: 'base', type: 'raster', source: 'base', paint: { 'raster-fade-duration': 0 } },
+      { id: 'map', type: 'raster', source: 'map', paint: { 'raster-fade-duration': 0 } },
       { id: 'borders', type: 'line', source: 'borders', paint: { 'line-color': '#fff6d9', 'line-opacity': 0.4, 'line-width': 1.2 } },
     ],
   };
@@ -75,19 +79,6 @@ const ICONS = {
   bus: mdiBus, tram: mdiTram, train: mdiTrain, ship: mdiFerry, plane: mdiAirplane,
 };
 
-const ease = (x) => {
-  x = Math.max(0, Math.min(1, x));
-  return x * x * x * (x * (x * 6 - 15) + 10);
-};
-const mix = (a, b, t) => a + (b - a) * t;
-const merc = (p) => [
-  (p[1] + 180) / 360,
-  (1 - Math.asinh(Math.tan((p[0] * Math.PI) / 180)) / Math.PI) / 2,
-];
-const unmerc = (p) => [
-  (Math.atan(Math.sinh(Math.PI * (1 - 2 * p[1]))) * 180) / Math.PI,
-  p[0] * 360 - 180,
-];
 const hex = (s, a = 1) => {
   const n = parseInt(s.slice(1), 16);
   return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
@@ -153,9 +144,8 @@ export class TravelRenderer {
         for (let i = 1; i < line.length; i++) lengths.push(lengths.at(-1) + hav(line[i - 1], line[i]));
         lines.push({ line, lengths, geo: lengths.at(-1), km: act.km, mode: trip.mode || act.mode });
       }
-      this.lines.push({ trip, lines, points: lines.flatMap((l) => l.line) });
+      this.lines.push({ trip, lines });
     });
-    this.allPoints = this.lines.flatMap((l) => l.points);
   }
 
   prepareTimeline() {
@@ -169,32 +159,14 @@ export class TravelRenderer {
     let at = 1.2;
     this.trips.forEach((trip, i) => {
       const duration = (usable * weights[i]) / sum;
-      this.slots.push({ trip, line: this.lines[i], start: at, end: at + duration });
+      this.slots.push({ trip, line: this.lines[i], start: at, end: at + duration, lead: Math.min(1.1, duration * 0.28) });
       at += duration;
     });
     this.totalKm = this.trips.reduce((s, t) => s + t.km, 0);
-    this.overview = fit(this.allPoints, 0);
-    this.slots.forEach((s) => {
-      s.camera = fit(s.line.points, this.options.zoom);
-      s.arrival = { center: s.trip.stops.at(-1)?.p || s.line.points.at(-1), zoom: Math.max(7, s.camera.zoom + 1.2 * this.options.zoom) };
-    });
-  }
-
-  cameraAt(t) {
-    if (!this.slots.length) return this.overview;
-    const first = this.slots[0];
-    if (t < first.start) return blendCamera(this.overview, first.camera, ease(t / first.start));
-    for (let i = 0; i < this.slots.length; i++) {
-      const s = this.slots[i], n = this.slots[i + 1];
-      if (t <= s.end) {
-        const p = (t - s.start) / (s.end - s.start);
-        const drift = blendCamera(s.camera, s.arrival, ease(Math.max(0, (p - 0.68) / 0.32)));
-        if (p < 0.13 && i) return blendCamera(this.slots[i - 1].arrival, s.camera, ease(p / 0.13));
-        return drift;
-      }
-      if (!n && t < this.duration - this.endSeconds) return s.arrival;
-    }
-    return blendCamera(this.slots.at(-1).arrival, this.overview, ease((t - (this.duration - this.endSeconds)) / 1.2));
+    this.cameraAt = planCamera(
+      this.slots.map((s) => ({ ...s, km: s.trip.km, lines: s.line.lines })),
+      { duration: this.duration, endSeconds: this.endSeconds, strength: this.options.zoom },
+    );
   }
 
   stateAt(t) {
@@ -203,8 +175,7 @@ export class TravelRenderer {
       if (t >= s.end) doneKm += s.trip.km;
       else if (t >= s.start) {
         active = s;
-        const p = (t - s.start) / (s.end - s.start);
-        progress = 0.5 * p + 0.5 * ease(p);
+        progress = tripProgress(s, t);
         doneKm += s.trip.km * progress;
         break;
       } else break;
@@ -223,7 +194,7 @@ export class TravelRenderer {
     const cam = this.cameraAt(t);
     this.map.jumpTo({ center: [cam.center[1], cam.center[0]], zoom: cam.zoom });
     this.map.triggerRepaint();
-    if (waitForMap) await new Promise((resolve) => this.map.once('render', resolve));
+    if (waitForMap) await this.mapPainted();
     else await Promise.race([
       new Promise((resolve) => this.map.once('render', resolve)),
       new Promise((resolve) => setTimeout(resolve, 80)),
@@ -242,6 +213,16 @@ export class TravelRenderer {
     this.drawPlaces(state, t);
     this.drawLabels(t, state);
     if (t >= this.duration - this.endSeconds) this.drawEndCard(ease((t - (this.duration - this.endSeconds)) / 0.55));
+  }
+
+  // Resolves after a paint with all visible tiles; gives up on slow ones after 8 seconds.
+  async mapPainted() {
+    const until = performance.now() + 8000;
+    do {
+      const painted = new Promise((resolve) => this.map.once('render', resolve));
+      this.map.triggerRepaint();
+      await painted;
+    } while (!this.map.areTilesLoaded() && performance.now() < until);
   }
 
   project(p) {
@@ -469,20 +450,6 @@ export class TravelRenderer {
     }
     c.restore();
   }
-}
-
-function fit(points, zoomBias) {
-  if (!points?.length) return { center: [50, 10], zoom: 4 };
-  const m = points.map(merc);
-  const a = [Math.min(...m.map((p) => p[0])), Math.min(...m.map((p) => p[1]))];
-  const b = [Math.max(...m.map((p) => p[0])), Math.max(...m.map((p) => p[1]))];
-  const span = Math.max((b[0] - a[0]) / 0.72, (b[1] - a[1]) / 0.57, 0.005);
-  return { center: unmerc([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), zoom: Math.max(2, Math.min(13, Math.log2(1 / span) - 0.35 + zoomBias * 0.35)) };
-}
-
-function blendCamera(a, b, t) {
-  const am = merc(a.center), bm = merc(b.center);
-  return { center: unmerc([mix(am[0], bm[0], t), mix(am[1], bm[1], t)]), zoom: mix(a.zoom, b.zoom, t) };
 }
 
 function roundRect(c, x, y, w, h, r) {
