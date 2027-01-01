@@ -458,7 +458,7 @@ async function download() {
   if (unresolvedConflicts()) return;
   setPlaying(false);
   const button = $('#download'), bar = $('#progress');
-  button.disabled = true;
+  button.disabled = $('#files').disabled = true;
   bar.classList.remove('hidden');
   try {
     const blob = await exportMp4(renderer, 30, (p) => {
@@ -473,7 +473,7 @@ async function download() {
   } catch (error) {
     alert(error.message);
   } finally {
-    button.disabled = false;
+    button.disabled = $('#files').disabled = false;
     setTimeout(() => bar.classList.add('hidden'), 1500);
   }
 }
