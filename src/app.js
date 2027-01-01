@@ -426,7 +426,11 @@ function scheduleRender() {
 }
 
 async function draw(t) {
-  if (!renderer || !renderer.trips?.length) return;
+  if (!renderer) return;
+  if (!renderer.trips?.length) {
+    renderer.ctx.clearRect(0, 0, renderer.canvas.width, renderer.canvas.height);
+    return;
+  }
   await renderer.draw(t);
   $('#scrub').value = (t / renderer.duration) * 1000;
 }
