@@ -1,0 +1,8 @@
+node_modules
+dist
+*.json.local
+Zeitachse*.json
+Timeline*.json
+location-history*.json
+*.mp4
+*.zip

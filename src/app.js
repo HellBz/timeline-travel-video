@@ -1,0 +1,340 @@
+import 'maplibre-gl/dist/maplibre-gl.css';
+import './style.css';
+import { dayOf, hav, mergeFiles, parseTimeline, planDays } from './core.js';
+import { buildTrips, cityNamer, detectTrips, suggestHome } from './trips.js';
+import { MAPS, TravelRenderer } from './renderer.js';
+import { exportMp4 } from './exporter.js';
+
+const app = document.querySelector('#app');
+app.innerHTML = `
+  <header><div class="brand"><span class="brand-mark">R</span><b>Reise-Timeline</b><small>Deine Wege. Dein Film.</small></div>
+    <span class="privacy">Alles bleibt auf diesem Gerät</span></header>
+  <main>
+    <section id="empty" class="empty">
+      <div class="hero">
+        <p class="eyebrow">Google Maps Timeline → Reisevideo</p>
+        <h1>Ein Jahr unterwegs.<br><i>In einem Film.</i></h1>
+        <p>Ziehe deine Zeitachsen-Dateien hier hinein. Das Tool erkennt Reisen, Kilometer und Verkehrsmittel automatisch.</p>
+      </div>
+      <label class="drop" id="drop">
+        <input id="files" type="file" accept=".json,application/json" multiple>
+        <span class="upload-icon">↑</span><strong>Zeitachsen-Dateien auswählen</strong>
+        <small>Mehrere Handys erlaubt · JSON · bleibt lokal</small>
+      </label>
+      <details><summary>Wo finde ich die Datei?</summary><p>Google Maps auf dem Handy → Profilbild → Meine Zeitachse → Einstellungen → Zeitachsendaten exportieren.</p></details>
+    </section>
+    <section id="studio" class="studio hidden">
+      <aside>
+        <div class="aside-title"><div><span id="file-count"></span><h2>Dein Reisejahr</h2></div><button class="ghost" id="add-files">+ Datei</button></div>
+        <div class="section">
+          <label>Zeitraum</label>
+          <div class="row"><select id="year"></select><button class="soft" id="custom-dates">Von–Bis</button></div>
+          <div class="dates hidden" id="dates"><input type="date" id="from"><span>bis</span><input type="date" id="to"></div>
+          <div class="months" id="months"></div>
+        </div>
+        <div class="section">
+          <label for="home">Heimatort</label>
+          <input id="home" list="places" autocomplete="off" placeholder="Stadt eingeben">
+          <datalist id="places"></datalist>
+          <small class="hint">Von hier aus erkennt das Tool deine Reisen.</small>
+        </div>
+        <div class="section hidden" id="conflict-section">
+          <div class="section-head"><label>Kollisionen</label><span class="danger-pill" id="conflict-count"></span></div>
+          <p class="hint">Zwei Handys zeigen dich am selben Tag an verschiedenen Orten. Wähle eine Timeline.</p>
+          <button class="soft conflict-all" id="confirm-suggestions">Alle Vorschläge bestätigen</button>
+          <div id="conflicts"></div>
+        </div>
+        <div class="section">
+          <div class="section-head"><label>Reisen</label><span class="muted" id="trip-count"></span></div>
+          <div id="trips"></div>
+        </div>
+        <div class="section">
+          <label>Kartenstil</label>
+          <div class="map-grid" id="map-grid"></div>
+        </div>
+        <div class="section">
+          <label>Animation</label>
+          <div class="field"><span>Marker</span><select id="marker"><option value="point">Punkt</option><option value="mode">Verkehrsmittel</option></select></div>
+          <div class="field"><span>Bewegung</span><select id="camera"><option value="quiet">Ruhig</option><option value="normal" selected>Normal</option><option value="dynamic">Dynamisch</option></select></div>
+          <div class="field"><span>Zoomstärke</span><input type="range" id="zoom" min="0" max="2" step=".1" value="1"></div>
+          <div class="field"><span>Videolänge</span><select id="duration"><option value="auto">Normales Tempo</option><option>28</option><option>30</option><option>60</option><option>90</option></select></div>
+          <div class="field"><span>Ortsnamen</span><select id="labels"><option value="end">Start und Ziel</option><option value="important">Wichtige Zwischenorte</option><option value="all">Alle erkannten Orte</option><option value="none">Aus</option></select></div>
+          <div class="field"><span>Kartenhinweis</span><select id="attribution"><option value="end">Auf der Schlusskarte</option><option value="description">In der Postbeschreibung</option></select></div>
+          <label class="check"><input type="checkbox" id="privacy" checked><span>Wohn- und Übernachtungsorte verschleiern</span></label>
+          <label class="check"><input type="checkbox" id="mode-summary" checked><span>Kilometer nach Verkehrsmittel zeigen</span></label>
+        </div>
+      </aside>
+      <section class="preview-column">
+        <div class="preview-top"><div><p class="eyebrow">Vorschau</p><h2 id="summary"></h2></div><span id="length"></span></div>
+        <div class="phone">
+          <div id="map"></div><canvas id="canvas" width="1080" height="1920"></canvas>
+          <button id="play" aria-label="Vorschau abspielen">▶</button>
+        </div>
+        <input id="scrub" type="range" min="0" max="1000" value="0">
+        <div class="export-row">
+          <div><b>MP4 · 1080 × 1920 · 9:16</b><small id="export-note">Ohne Ton, bereit für Reels und Stories</small></div>
+          <button class="primary" id="download">Video erstellen</button>
+        </div>
+        <div class="progress hidden" id="progress"><i></i><span>Video wird erstellt …</span></div>
+        <p class="attribution-note hidden" id="attribution-note"></p>
+      </section>
+    </section>
+  </main>`;
+
+const $ = (s) => document.querySelector(s);
+const state = {
+  files: [], plan: new Map(), choice: {}, confirmed: {}, places: [], namer: null,
+  home: null, homeRadius: 1.5, homeName: '', chunks: [], edits: { own: {}, hidden: {}, name: {}, color: {}, mode: {}, join: {} },
+  trips: [], map: 'satellite', playing: false, customDates: false,
+};
+
+let renderer;
+let rebuildTimer;
+let playStart = 0;
+let playAt = 0;
+
+async function start() {
+  state.places = await fetch('/places.json').then((r) => r.json());
+  state.namer = cityNamer(state.places);
+  $('#places').innerHTML = state.places.slice(0, 12000).map((p) => `<option value="${esc(p[0])}"></option>`).join('');
+  bind();
+}
+
+function bind() {
+  $('#files').addEventListener('change', (e) => loadFiles(e.target.files));
+  $('#add-files').onclick = () => $('#files').click();
+  const drop = $('#drop');
+  for (const type of ['dragenter', 'dragover']) drop.addEventListener(type, (e) => { e.preventDefault(); drop.classList.add('drag'); });
+  for (const type of ['dragleave', 'drop']) drop.addEventListener(type, (e) => { e.preventDefault(); drop.classList.remove('drag'); });
+  drop.addEventListener('drop', (e) => loadFiles(e.dataTransfer.files));
+  $('#custom-dates').onclick = () => { state.customDates = !state.customDates; $('#dates').classList.toggle('hidden', !state.customDates); rebuild(); };
+  for (const id of ['year', 'from', 'to']) $('#' + id).addEventListener('change', rebuild);
+  $('#home').addEventListener('change', chooseHome);
+  for (const id of ['marker', 'camera', 'zoom', 'duration', 'labels', 'attribution', 'privacy', 'mode-summary']) $('#' + id).addEventListener('input', scheduleRender);
+  $('#confirm-suggestions').onclick = () => {
+    const [from, to] = period();
+    for (const [day, plan] of state.plan) if (day >= from && day <= to && plan.conflict) state.confirmed[day] = true;
+    rebuild();
+  };
+  $('#play').onclick = togglePlay;
+  $('#scrub').addEventListener('input', () => { state.playing = false; $('#play').textContent = '▶'; draw((+$('#scrub').value / 1000) * renderer.duration); });
+  $('#download').onclick = download;
+}
+
+async function loadFiles(fileList) {
+  const list = [...fileList].filter((f) => /\.json$/i.test(f.name));
+  if (!list.length) return;
+  $('#drop strong').textContent = 'Dateien werden gelesen …';
+  const results = await Promise.all(list.map(async (file) => {
+    try {
+      return parseTimeline(JSON.parse(await file.text()), file.name);
+    } catch (error) {
+      alert(`${file.name}: ${error.message}`);
+      return null;
+    }
+  }));
+  state.files.push(...results.filter(Boolean));
+  if (!state.files.length) return;
+  state.plan = planDays(state.files);
+  state.home = suggestHome(state.files);
+  const city = state.namer.city(state.home) || state.namer.town(state.home);
+  state.homeName = city?.name || 'Mein Zuhause';
+  $('#home').value = state.homeName;
+  setupPeriod();
+  $('#empty').classList.add('hidden');
+  $('#studio').classList.remove('hidden');
+  if (!renderer) renderer = new TravelRenderer($('#map'), $('#canvas'));
+  await renderer.ready;
+  await renderer.setProvider(state.map);
+  await rebuild();
+}
+
+function setupPeriod() {
+  const days = [...state.plan.keys()];
+  const years = [...new Set(days.map((d) => d.slice(0, 4)))].sort();
+  $('#year').innerHTML = years.map((y) => `<option${y === '2026' ? ' selected' : ''}>${y}</option>`).join('');
+  $('#from').min = $('#from').value = days[0];
+  $('#to').max = $('#to').value = days.at(-1);
+}
+
+function period() {
+  const y = $('#year').value;
+  return state.customDates ? [$('#from').value, $('#to').value] : [`${y}-01-01`, `${y}-12-31`];
+}
+
+function chooseHome() {
+  const name = $('#home').value.trim().toLowerCase();
+  const p = state.places.find((x) => x[0].toLowerCase() === name) || state.places.find((x) => x[0].toLowerCase().startsWith(name));
+  if (!p) return;
+  const chosen = [p[1], p[2]];
+  if (hav(state.home, chosen) >= 30) state.home = chosen;
+  state.homeRadius = 15;
+  state.homeName = p[0];
+  rebuild();
+}
+
+async function rebuild() {
+  if (!state.files.length) return;
+  const [from, to] = period();
+  const merged = mergeFiles(state.files, state.plan, state.choice, from, to);
+  state.chunks = detectTrips(merged, state.home, state.namer, { homeTouch: state.homeRadius });
+  state.trips = buildTrips(state.chunks, state.edits);
+  renderMonths(from, to);
+  renderConflicts(from, to);
+  renderTrips();
+  renderMapChoices();
+  $('#file-count').textContent = `${state.files.length} ${state.files.length === 1 ? 'Datei' : 'Dateien'}`;
+  $('#trip-count').textContent = `${state.trips.filter((t) => !t.hidden).length} erkannt`;
+  await updateRenderer();
+}
+
+function renderMonths(from, to) {
+  const y = from.slice(0, 4);
+  const months = Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`);
+  $('#months').innerHTML = months.map((m) => {
+    const days = [...state.plan].filter(([d]) => d.startsWith(m));
+    const conflict = days.some(([d, x]) => x.conflict && !state.confirmed[d]);
+    return `<span class="${days.length ? 'has' : ''} ${conflict ? 'bad' : ''}" title="${days.length ? `${days.length} Tage vorhanden` : 'Keine Daten'}">${new Date(m + '-02').toLocaleDateString('de-DE', { month: 'narrow' })}</span>`;
+  }).join('');
+}
+
+function renderConflicts(from, to) {
+  const conflicts = [...state.plan].filter(([d, p]) => d >= from && d <= to && p.conflict);
+  $('#conflict-section').classList.toggle('hidden', !conflicts.length);
+  const open = conflicts.filter(([d]) => !state.confirmed[d]).length;
+  $('#conflict-count').textContent = open ? `${open} offen` : 'gelöst';
+  $('#conflicts').innerHTML = conflicts.map(([d, p]) => `
+    <div class="conflict ${state.confirmed[d] ? 'resolved' : ''}">
+      <b>${new Date(d + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</b>
+      <select data-conflict="${d}">${p.files.map((x) => `<option value="${x.i}"${(state.choice[d] ?? p.pick) === x.i ? ' selected' : ''}>${esc(state.files[x.i].name)} · ${Math.round(x.km)} km</option>`).join('')}</select>
+      <button data-confirm="${d}">${state.confirmed[d] ? '✓' : 'Bestätigen'}</button>
+    </div>`).join('');
+  document.querySelectorAll('[data-conflict]').forEach((el) => el.onchange = () => { state.choice[el.dataset.conflict] = +el.value; state.confirmed[el.dataset.conflict] = false; });
+  document.querySelectorAll('[data-confirm]').forEach((el) => el.onclick = () => { state.confirmed[el.dataset.confirm] = true; rebuild(); });
+}
+
+function renderTrips() {
+  $('#trips').innerHTML = state.trips.map((t, i) => `
+    <article class="trip ${t.hidden ? 'off' : ''}" data-trip="${t.id}">
+      <input class="color" type="color" value="${t.color}" data-color="${t.id}">
+      <div class="trip-main"><input class="trip-name" value="${esc(t.name)}" data-name="${t.id}">
+        <small>${dateRange(t)} · ${Math.round(t.km).toLocaleString('de-DE')} km</small>
+        <div class="trip-actions">
+          <select data-mode="${t.id}"><option value="">Verkehrsmittel automatisch</option>${modeOptions(t.mode)}</select>
+          ${i ? `<button data-join="${t.id}" data-target="${state.trips[i - 1].id}">Mit vorheriger verbinden</button>` : ''}
+        </div>
+      </div>
+      <label class="switch"><input type="checkbox" data-visible="${t.id}" ${t.hidden ? '' : 'checked'}><i></i></label>
+    </article>`).join('');
+  const side = state.chunks.filter((c) => c.side);
+  if (side.length) $('#trips').insertAdjacentHTML('beforeend', `<details class="side-trips"><summary>${side.length} Ausflüge prüfen</summary>${side.map((c) => `
+    <label><input type="checkbox" data-own="${c.id}" ${(state.edits.own[c.id] ?? c.own) ? 'checked' : ''}><span>${c.dest.name} · ${Math.round(c.acts.reduce((s, a) => s + a.km, 0))} km ${c.nights ? `· ${c.nights} Nacht` : '· Tagesausflug'}</span></label>`).join('')}</details>`);
+  document.querySelectorAll('[data-name]').forEach((e) => e.onchange = () => { state.edits.name[e.dataset.name] = e.value; rebuild(); });
+  document.querySelectorAll('[data-color]').forEach((e) => e.oninput = () => { state.edits.color[e.dataset.color] = e.value; scheduleRender(); });
+  document.querySelectorAll('[data-visible]').forEach((e) => e.onchange = () => { state.edits.hidden[e.dataset.visible] = !e.checked; rebuild(); });
+  document.querySelectorAll('[data-mode]').forEach((e) => e.onchange = () => { state.edits.mode[e.dataset.mode] = e.value; rebuild(); });
+  document.querySelectorAll('[data-own]').forEach((e) => e.onchange = () => { state.edits.own[e.dataset.own] = e.checked; rebuild(); });
+  document.querySelectorAll('[data-join]').forEach((e) => e.onclick = () => { state.edits.join[e.dataset.join] = e.dataset.target; rebuild(); });
+}
+
+function renderMapChoices() {
+  $('#map-grid').innerHTML = Object.entries(MAPS).map(([key, m]) => `<button data-map="${key}" class="${key === state.map ? 'selected' : ''}"><i class="${key}"></i><span><b>${m.label}</b><small>${m.note}</small></span></button>`).join('');
+  document.querySelectorAll('[data-map]').forEach((el) => el.onclick = async () => { state.map = el.dataset.map; await renderer.setProvider(state.map); renderMapChoices(); scheduleRender(); });
+}
+
+async function updateRenderer() {
+  state.trips = buildTrips(state.chunks, state.edits);
+  const trips = state.trips.filter((t) => !t.hidden);
+  const camera = { quiet: 0, normal: 1, dynamic: 1.8 }[$('#camera').value];
+  renderer.configure(trips, {
+    title: `Meine Reise-Timeline ${period()[0].slice(0, 4)}`,
+    home: state.home, marker: $('#marker').value, camera,
+    zoom: +$('#zoom').value * camera, duration: $('#duration').value,
+    privacy: $('#privacy').checked, modes: $('#mode-summary').checked,
+    labels: $('#labels').value, attribution: $('#attribution').value,
+  });
+  $('#length').textContent = `${Math.round(renderer.duration)} Sekunden`;
+  $('#summary').textContent = `${trips.length} Reisen · ${Math.round(trips.reduce((s, t) => s + t.km, 0)).toLocaleString('de-DE')} km`;
+  $('#download').disabled = !trips.length || unresolvedConflicts();
+  $('#export-note').textContent = unresolvedConflicts() ? 'Bitte zuerst die roten Kollisionen bestätigen' : 'Ohne Ton, bereit für Reels und Stories';
+  const attr = MAPS[state.map].attribution;
+  $('#attribution-note').classList.toggle('hidden', !attr);
+  $('#attribution-note').textContent = attr
+    ? ($('#attribution').value === 'description' ? `Für die Postbeschreibung kopieren: ${attr}` : `Kartenhinweis auf der Schlusskarte: ${attr}`)
+    : 'Diese Karte braucht keinen verpflichtenden Kartenhinweis.';
+  await draw((+$('#scrub').value / 1000) * renderer.duration);
+}
+
+function scheduleRender() {
+  clearTimeout(rebuildTimer);
+  rebuildTimer = setTimeout(updateRenderer, 100);
+}
+
+async function draw(t) {
+  if (!renderer || !renderer.trips?.length) return;
+  await renderer.draw(t);
+  $('#scrub').value = (t / renderer.duration) * 1000;
+}
+
+function togglePlay() {
+  if (!renderer?.trips?.length) return;
+  state.playing = !state.playing;
+  $('#play').textContent = state.playing ? 'Ⅱ' : '▶';
+  if (!state.playing) return;
+  playAt = (+$('#scrub').value / 1000) * renderer.duration;
+  playStart = performance.now();
+  tick();
+}
+
+async function tick() {
+  if (!state.playing) return;
+  const t = playAt + (performance.now() - playStart) / 1000;
+  if (t >= renderer.duration) { state.playing = false; $('#play').textContent = '▶'; await draw(0); return; }
+  await draw(t);
+  requestAnimationFrame(tick);
+}
+
+async function download() {
+  if (unresolvedConflicts()) return;
+  state.playing = false;
+  const button = $('#download'), bar = $('#progress');
+  button.disabled = true;
+  bar.classList.remove('hidden');
+  try {
+    const blob = await exportMp4(renderer, 30, (p) => {
+      bar.querySelector('i').style.width = `${p * 100}%`;
+      bar.querySelector('span').textContent = `Video wird erstellt … ${Math.round(p * 100)} %`;
+    });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `Reise-Timeline-${period()[0].slice(0, 4)}.mp4`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  } catch (error) {
+    alert(error.message);
+  } finally {
+    button.disabled = false;
+    setTimeout(() => bar.classList.add('hidden'), 1500);
+  }
+}
+
+function unresolvedConflicts() {
+  const [from, to] = period();
+  return [...state.plan].some(([d, p]) => d >= from && d <= to && p.conflict && !state.confirmed[d]);
+}
+
+function modeOptions(selected) {
+  const modes = { car: 'Auto', motorcycle: 'Motorrad', bike: 'Fahrrad', walk: 'Zu Fuß', bus: 'Bus', tram: 'Straßenbahn', train: 'Bahn', ship: 'Schiff', plane: 'Flugzeug' };
+  return Object.entries(modes).map(([k, v]) => `<option value="${k}"${selected === k ? ' selected' : ''}>${v}</option>`).join('');
+}
+
+function dateRange(t) {
+  const o = { day: 'numeric', month: 'short' };
+  return `${new Date(t.t0).toLocaleDateString('de-DE', o)}–${new Date(t.t1).toLocaleDateString('de-DE', o)}`;
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[x]);
+}
+
+start();
