@@ -84,8 +84,8 @@ app.innerHTML = `
 const $ = (s) => document.querySelector(s);
 const state = {
   files: [], plan: new Map(), choice: {}, confirmed: {}, places: [], namer: null,
-  home: null, homeRadius: 1.5, homeName: '', chunks: [], edits: { own: {}, hidden: {}, name: {}, color: {}, mode: {}, join: {} },
-  trips: [], map: 'satellite', playing: false, customDates: false,
+  home: null, homeRadius: 1.5, homeName: '', chunks: [], edits: { own: {}, hidden: {}, name: {}, color: {}, mode: {}, join: {}, labels: {}, placeName: {}, placeHidden: {} },
+  trips: [], map: 'satellite', playing: false, customDates: false, openPlaces: {},
 };
 
 let renderer;
@@ -94,7 +94,7 @@ let playStart = 0;
 let playAt = 0;
 
 async function start() {
-  state.places = await fetch('/places.json').then((r) => r.json());
+  state.places = await fetch('places.json').then((r) => r.json());
   state.namer = cityNamer(state.places);
   $('#places').innerHTML = state.places.slice(0, 12000).map((p) => `<option value="${esc(p[0])}"></option>`).join('');
   bind();
@@ -209,7 +209,7 @@ function renderConflicts(from, to) {
       <select data-conflict="${d}">${p.files.map((x) => `<option value="${x.i}"${(state.choice[d] ?? p.pick) === x.i ? ' selected' : ''}>${esc(state.files[x.i].name)} · ${Math.round(x.km)} km</option>`).join('')}</select>
       <button data-confirm="${d}">${state.confirmed[d] ? '✓' : 'Bestätigen'}</button>
     </div>`).join('');
-  document.querySelectorAll('[data-conflict]').forEach((el) => el.onchange = () => { state.choice[el.dataset.conflict] = +el.value; state.confirmed[el.dataset.conflict] = false; });
+  document.querySelectorAll('[data-conflict]').forEach((el) => el.onchange = () => { state.choice[el.dataset.conflict] = +el.value; state.confirmed[el.dataset.conflict] = false; rebuild(); });
   document.querySelectorAll('[data-confirm]').forEach((el) => el.onclick = () => { state.confirmed[el.dataset.confirm] = true; rebuild(); });
 }
 
@@ -223,6 +223,10 @@ function renderTrips() {
           <select data-mode="${t.id}"><option value="">Verkehrsmittel automatisch</option>${modeOptions(t.mode)}</select>
           ${i ? `<button data-join="${t.id}" data-target="${state.trips[i - 1].id}">Mit vorheriger verbinden</button>` : ''}
         </div>
+        <details class="place-names" data-places="${t.id}" ${state.openPlaces[t.id] ? 'open' : ''}><summary>Ortsnamen</summary>
+          <select data-labels="${t.id}">${labelOptions(t.labels)}</select>
+          ${t.places.map((p) => `<div><input type="checkbox" aria-label="${esc(p.name)} anzeigen" data-place-show="${esc(p.name)}" ${p.hidden ? '' : 'checked'}><input aria-label="Name für ${esc(p.name)}" value="${esc(p.text)}" data-place-name="${esc(p.name)}"></div>`).join('')}
+        </details>
       </div>
       <label class="switch"><input type="checkbox" data-visible="${t.id}" ${t.hidden ? '' : 'checked'}><i></i></label>
     </article>`).join('');
@@ -234,6 +238,10 @@ function renderTrips() {
   document.querySelectorAll('[data-visible]').forEach((e) => e.onchange = () => { state.edits.hidden[e.dataset.visible] = !e.checked; rebuild(); });
   document.querySelectorAll('[data-mode]').forEach((e) => e.onchange = () => { state.edits.mode[e.dataset.mode] = e.value; rebuild(); });
   document.querySelectorAll('[data-own]').forEach((e) => e.onchange = () => { state.edits.own[e.dataset.own] = e.checked; rebuild(); });
+  document.querySelectorAll('[data-places]').forEach((e) => e.ontoggle = () => { state.openPlaces[e.dataset.places] = e.open; });
+  document.querySelectorAll('[data-labels]').forEach((e) => e.onchange = () => { state.edits.labels[e.dataset.labels] = e.value; rebuild(); });
+  document.querySelectorAll('[data-place-show]').forEach((e) => e.onchange = () => { state.edits.placeHidden[e.dataset.placeShow] = !e.checked; rebuild(); });
+  document.querySelectorAll('[data-place-name]').forEach((e) => e.onchange = () => { state.edits.placeName[e.dataset.placeName] = e.value.trim(); rebuild(); });
   document.querySelectorAll('[data-join]').forEach((e) => e.onclick = () => { state.edits.join[e.dataset.join] = e.dataset.target; rebuild(); });
 }
 
@@ -326,6 +334,11 @@ function unresolvedConflicts() {
 function modeOptions(selected) {
   const modes = { car: 'Auto', motorcycle: 'Motorrad', bike: 'Fahrrad', walk: 'Zu Fuß', bus: 'Bus', tram: 'Straßenbahn', train: 'Bahn', ship: 'Schiff', plane: 'Flugzeug' };
   return Object.entries(modes).map(([k, v]) => `<option value="${k}"${selected === k ? ' selected' : ''}>${v}</option>`).join('');
+}
+
+function labelOptions(selected) {
+  const labels = { '': 'Wie im ganzen Video', end: 'Start und Ziel', important: 'Wichtige Zwischenorte', all: 'Alle erkannten Orte', none: 'Aus' };
+  return Object.entries(labels).map(([k, v]) => `<option value="${k}"${(selected || '') === k ? ' selected' : ''}>${v}</option>`).join('');
 }
 
 function dateRange(t) {

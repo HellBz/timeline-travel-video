@@ -19,4 +19,6 @@ Tests: `npm test`, Produktions-Build: `npm run build`
 - Sentinel-2 cloudless 2016, EOX IT Services GmbH, s2maps.eu, CC BY 4.0
 - NASA Blue Marble (GIBS)
 - OpenFreeMap, OpenMapTiles, Daten: OpenStreetMap
-- Natural Earth
+- Natural Earth (Grenzen, Land, Seen)
+
+Ortsnamen: GeoNames (geonames.org), CC BY 4.0

@@ -154,6 +154,9 @@ export function buildTrips(chunks, edits = {}) {
     t.name = edits.name?.[t.id] || t.name;
     t.mode = edits.mode?.[t.id] || null;
     t.hidden = !!edits.hidden?.[t.id];
+    t.labels = edits.labels?.[t.id] || null;
+    t.places = [...new Map([t.from, t.destination, ...t.stops].filter((p) => p?.p).map((p) => [p.name, p])).values()]
+      .map((p) => ({ name: p.name, text: edits.placeName?.[p.name] || p.name, hidden: !!edits.placeHidden?.[p.name] }));
   });
   return order;
 }

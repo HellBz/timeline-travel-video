@@ -5,6 +5,8 @@ import {
 } from '@mdi/js';
 import { hav } from './core.js';
 
+const asset = (file) => new URL(file, document.baseURI).href;
+
 export const MAPS = {
   satellite: {
     label: 'Satellit', note: 'EOX Sentinel-2', attribution: 'Sentinel-2 cloudless 2016 · EOX IT Services GmbH · s2maps.eu · CC BY 4.0',
@@ -33,7 +35,7 @@ function raster(url, maxzoom) {
     version: 8,
     sources: {
       map: { type: 'raster', tiles: [url], tileSize: 256, maxzoom },
-      borders: { type: 'geojson', data: '/borders.json' },
+      borders: { type: 'geojson', data: asset('borders.json') },
     },
     layers: [
       { id: 'map', type: 'raster', source: 'map' },
@@ -46,9 +48,9 @@ function atlas() {
   return {
     version: 8,
     sources: {
-      land: { type: 'geojson', data: '/land.json' },
-      lakes: { type: 'geojson', data: '/lakes.json' },
-      borders: { type: 'geojson', data: '/borders.json' },
+      land: { type: 'geojson', data: asset('land.json') },
+      lakes: { type: 'geojson', data: asset('lakes.json') },
+      borders: { type: 'geojson', data: asset('borders.json') },
     },
     layers: [
       { id: 'bg', type: 'background', paint: { 'background-color': '#081527' } },
@@ -335,22 +337,25 @@ export class TravelRenderer {
   }
 
   drawPlaces(state, t) {
-    if (this.options.labels === 'none') return;
     const places = [];
     const addTrip = (trip) => {
+      const mode = trip.labels || this.options.labels;
+      if (mode === 'none') return;
       places.push({ ...trip.from, priority: 3 });
       let stops = trip.stops;
-      if (this.options.labels === 'end') stops = [trip.destination || stops.at(-1)];
-      if (this.options.labels === 'important') stops = stops.filter((s, i) => s.nights || i === stops.length - 1);
+      if (mode === 'end') stops = [trip.destination || stops.at(-1)];
+      if (mode === 'important') stops = stops.filter((s, i) => s.nights || i === stops.length - 1);
       places.push(...stops.map((s, i) => ({ ...s, priority: i === stops.length - 1 ? 3 : 1 })));
     };
     if (state.active) addTrip(state.active.trip);
     else if (state.doneKm >= this.totalKm) this.trips.forEach(addTrip);
-    if (!places.length) return;
-    const unique = [...new Map(places.map((p) => [p.name, p])).values()].sort((a, b) => b.priority - a.priority);
+    const edited = new Map(this.trips.flatMap((trip) => trip.places || []).map((p) => [p.name, p]));
+    const unique = [...new Map(places.map((p) => [p.name, p])).values()]
+      .filter((p) => !edited.get(p.name)?.hidden)
+      .map((p) => ({ ...p, name: edited.get(p.name)?.text || p.name }))
+      .sort((a, b) => b.priority - a.priority);
     const c = this.ctx, boxes = [];
     c.font = '650 27px Inter';
-    c.textBaseline = 'middle';
     for (const place of unique) {
       if (!place?.p) continue;
       const [x, y] = this.project(place.p);
@@ -369,6 +374,7 @@ export class TravelRenderer {
       c.beginPath(); c.roundRect(box[0], box[1], w, h, 10); c.fill();
       c.shadowBlur = 0;
       c.textAlign = 'center';
+      c.textBaseline = 'middle';
       c.fillStyle = '#fff';
       c.fillText(place.name, box[0] + w / 2, box[1] + h / 2 + 1);
       c.restore();
