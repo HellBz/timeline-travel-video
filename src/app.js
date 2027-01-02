@@ -27,6 +27,11 @@ app.innerHTML = `
           <div id="loading">Loading preview …</div>
           <button id="play" aria-label="Play preview">▶</button>
           <button id="edit-overlays" type="button">✎ Move texts</button>
+          <div id="safezone-dock" class="hidden">
+            <button type="button" class="sz-btn" data-zone="instagram" title="Instagram Reels safe zones"><svg viewBox="0 0 24 24"><path d="M12 2.2c3.2 0 3.6 0 4.8.1 1.2.1 1.8.2 2.2.4.6.2 1 .5 1.4.9.4.4.7.8.9 1.4.2.4.4 1 .4 2.2.1 1.2.1 1.6.1 4.8s0 3.6-.1 4.8c-.1 1.2-.2 1.8-.4 2.2-.2.6-.5 1-.9 1.4-.4.4-.8.7-1.4.9-.4.2-1 .4-2.2.4-1.2.1-1.6.1-4.8.1s-3.6 0-4.8-.1c-1.2-.1-1.8-.2-2.2-.4-.6-.2-1-.5-1.4-.9-.4-.4-.7-.8-.9-1.4-.2-.4-.4-1-.4-2.2-.1-1.2-.1-1.6-.1-4.8s0-3.6.1-4.8c.1-1.2.2-1.8.4-2.2.2-.6.5-1 .9-1.4.4-.4.8-.7 1.4-.9.4-.2 1-.4 2.2-.4 1.2-.1 1.6-.1 4.8-.1M12 0C8.7 0 8.3 0 7.1.1 5.8.2 5 .4 4.4.7c-.6.2-1.1.5-1.6 1-.5.5-.8 1-1 1.6-.3.6-.5 1.4-.6 2.7C0 8.3 0 8.7 0 12s0 3.7.1 5.1c.1 1.3.3 2.1.6 2.7.2.6.5 1.1 1 1.6.5.5 1 .8 1.6 1 .6.3 1.4.5 2.7.6 1.4.1 1.8.1 5.1.1s3.7 0 5.1-.1c1.3-.1 2.1-.3 2.7-.6.6-.2 1.1-.5 1.6-1 .5-.5.8-1 1-1.6.3-.6.5-1.4.6-2.7.1-1.4.1-1.8.1-5.1s0-3.7-.1-5.1c-.1-1.3-.3-2.1-.6-2.7-.2-.6-.5-1.1-1-1.6-.5-.5-1-.8-1.6-1-.6-.3-1.4-.5-2.7-.6C15.7 0 15.3 0 12 0zm0 5.8a6.2 6.2 0 100 12.4 6.2 6.2 0 000-12.4zM12 16a4 4 0 110-8 4 4 0 010 8zm6.4-11.8a1.4 1.4 0 100 2.9 1.4 1.4 0 000-2.9z"/></svg></button>
+            <button type="button" class="sz-btn" data-zone="tiktok" title="TikTok safe zones"><svg viewBox="0 0 24 24"><path d="M19.6 6.7a5.1 5.1 0 01-3.5-4.4V1.6h-3.4v13.7a2.9 2.9 0 11-2.9-2.9c.3 0 .6 0 .9.1V8.9a6.3 6.3 0 00-.9-.1 6.4 6.4 0 106.4 6.4V8.6a8.4 8.4 0 004.9 1.5V6.8a5 5 0 01-1.5-.1z"/></svg></button>
+            <button type="button" class="sz-btn" data-zone="youtube" title="YouTube Shorts safe zones"><svg viewBox="0 0 24 24"><path d="M23 7.2s-.2-1.6-.9-2.3c-.9-.9-1.9-.9-2.4-1C16.6 3.6 12 3.6 12 3.6s-4.6 0-7.7.3c-.5.1-1.5.1-2.4 1-.7.7-.9 2.3-.9 2.3S.8 9.1.8 11v1.8c0 1.9.2 3.8.2 3.8s.2 1.6.9 2.3c.9.9 2 .9 2.5 1 1.8.2 7.6.3 7.6.3s4.6 0 7.7-.3c.5-.1 1.5-.1 2.4-1 .7-.7.9-2.3.9-2.3s.2-1.9.2-3.8V11c0-1.9-.2-3.8-.2-3.8zM9.7 15.1V8.4l6.2 3.4-6.2 3.3z"/></svg></button>
+          </div>
         </div>
         <small>Example with invented trips</small>
         <small id="teaser-attribution"></small>
@@ -244,6 +249,7 @@ function bind() {
     $('#arrange-reset').classList.toggle('hidden', !on);
     $('#arrange-tools').classList.toggle('hidden', !on);
     $('#edit-overlays').classList.toggle('active', on);
+    $('#safezone-dock').classList.toggle('hidden', !on);
     if (overlayEditor) {
       if (on) overlayEditor.enable();
       else overlayEditor.disable();
@@ -374,12 +380,21 @@ function bind() {
   elScale.addEventListener('input', () => applyElStyle('scale', Number(elScale.value)));
   elScaleW.addEventListener('input', () => applyElStyle('scaleW', Number(elScaleW.value)));
   elScaleH.addEventListener('input', () => applyElStyle('scaleH', Number(elScaleH.value)));
-  $('#safe-zones').addEventListener('change', (e) => {
+  const syncZoneUI = (zone) => {
+    $('#safe-zones').value = zone || '';
+    for (const btn of document.querySelectorAll('.sz-btn')) btn.classList.toggle('active', btn.dataset.zone === zone);
+  };
+  const setSafeZone = (zone) => {
+    syncZoneUI(zone);
     if (overlayEditor) {
-      overlayEditor.safeZones = e.target.value || null;
+      overlayEditor.safeZones = zone || null;
       overlayEditor.refresh();
     }
-  });
+  };
+  $('#safe-zones').addEventListener('change', (e) => setSafeZone(e.target.value || null));
+  for (const btn of document.querySelectorAll('.sz-btn')) {
+    btn.onclick = () => setSafeZone(btn.classList.contains('active') ? null : btn.dataset.zone);
+  }
   syncElControls();
   $('#confirm-suggestions').onclick = () => {
     const [from, to] = period();
