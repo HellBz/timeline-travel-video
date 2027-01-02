@@ -79,6 +79,16 @@ const ICONS = {
   bus: mdiBus, tram: mdiTram, train: mdiTrain, ship: mdiFerry, plane: mdiAirplane,
 };
 
+// Movable overlay elements, positions as fractions of canvas width/height.
+// x: 0.5 = horizontally centred, y: fraction of the height (the design height is 1920 units).
+export const OVERLAY_DEFAULTS = {
+  km: { x: 0.5, y: 178 / 1920 },
+  sub: { x: 0.5, y: 232 / 1920 },
+  title: { x: 0.5, y: 312 / 1920 },
+  tripTo: { x: 0.5, y: (1920 - 205) / 1920 },
+  endCard: { x: 0.5, y: 1060 / 1920 },
+};
+
 const hex = (s, a = 1) => {
   const n = parseInt(s.slice(1), 16);
   return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
@@ -227,6 +237,7 @@ export class TravelRenderer {
       c.fillStyle = 'rgba(4,12,20,.22)';
       c.fillRect(0, 0, W, H);
     }
+    this.hitBoxes = {};
     const state = this.stateAt(t);
     this.drawRoutes(state);
     this.drawShade();
@@ -246,6 +257,12 @@ export class TravelRenderer {
       this.map.triggerRepaint();
       await painted;
     } while (!this.map.areTilesLoaded() && performance.now() < until);
+  }
+
+  // Overlay position in canvas pixels: user override or default, scaled to the canvas.
+  pos(id) {
+    const o = this.options.overlays?.[id] || OVERLAY_DEFAULTS[id];
+    return [o.x * this.canvas.width, o.y * this.canvas.height];
   }
 
   project(p) {
@@ -421,31 +438,46 @@ export class TravelRenderer {
     }
   }
 
+  // Records a hit box (canvas pixels) for a centred text drawn at baseline y.
+  hitBox(id, cx, baselineY, width, fontSize) {
+    this.hitBoxes[id] = [cx - width / 2 - 10 * this.u, baselineY - fontSize * 0.95, width + 20 * this.u, fontSize * 1.3];
+  }
+
   drawLabels(t, state) {
     const c = this.ctx, W = this.canvas.width, H = this.canvas.height, u = this.u;
     c.textAlign = 'center';
+    const [kmX, kmY] = this.pos('km');
     c.fillStyle = '#ffd166';
     c.font = `750 ${118 * u}px ${this.options.textFont}`;
-    c.fillText(kmText(state.doneKm), W / 2, 178 * u);
+    const km = kmText(state.doneKm);
+    c.fillText(km, kmX, kmY);
+    this.hitBox('km', kmX, kmY, c.measureText(km).width, 118 * u);
     c.fillStyle = '#fff';
     c.font = `600 ${34 * u}px ${this.options.textFont}`;
     const sub = state.active ? `${state.active.trip.name} · ${formatDates(state.active.trip.t0, state.active.trip.t1)}` : `${this.trips.length} ${tr(this.trips.length === 1 ? 'Trip' : 'Trips')}`;
-    c.fillText(sub, W / 2, 232 * u);
+    const [subX, subY] = this.pos('sub');
+    c.fillText(sub, subX, subY);
+    this.hitBox('sub', subX, subY, c.measureText(sub).width, 34 * u);
     if (this.options.title) {
       const font = this.options.titleFont;
       c.font = `${50 * u}px ${font}`;
       const size = Math.min(50 * u, Math.floor((50 * u * (W - 120 * u)) / c.measureText(this.options.title).width));
       c.font = `${size}px ${font}`;
-      c.fillText(this.options.title, W / 2, 312 * u);
+      const [titleX, titleY] = this.pos('title');
+      c.fillText(this.options.title, titleX, titleY);
+      this.hitBox('title', titleX, titleY, c.measureText(this.options.title).width, size);
     }
     if (state.active) {
       c.font = `700 ${48 * u}px ${this.options.textFont}`;
       c.fillStyle = '#fff';
       const tripTo = `${this.options.toLabel || tr('TRIP TO')} `;
-      c.fillText(tripTo, W / 2 - c.measureText(state.active.trip.name).width / 2, H - 205 * u);
-      const x = W / 2 + c.measureText(tripTo).width / 2;
+      const [toX, toY] = this.pos('tripTo');
+      const pair = c.measureText(tripTo).width + c.measureText(state.active.trip.name).width;
+      c.fillText(tripTo, toX - c.measureText(state.active.trip.name).width / 2, toY);
+      const x = toX + c.measureText(tripTo).width / 2;
       c.fillStyle = state.active.trip.color;
-      c.fillText(state.active.trip.name, x, H - 205 * u);
+      c.fillText(state.active.trip.name, x, toY);
+      this.hitBox('tripTo', toX, toY, pair, 48 * u);
     }
     const attr = MAPS[this.provider].attribution;
     if (attr && this.options.attribution !== 'description' && t >= this.duration - this.endSeconds) {
@@ -461,8 +493,9 @@ export class TravelRenderer {
     c.globalAlpha = alpha;
     const rowH = 92 * u;
     const w = Math.min(W - 132 * u, 1900 * u);
-    const x = (W - w) / 2;
-    const y = 1060 * u;
+    const [cardX, cardY] = this.pos('endCard');
+    const x = cardX - w / 2;
+    const y = cardY;
     // More than six trips roll like film credits; the transport summary stays pinned at the bottom.
     const scrolling = this.trips.length > 6;
     const h = (scrolling ? 650 : Math.min(650, 170 + this.trips.length * 92)) * u;
@@ -487,6 +520,7 @@ export class TravelRenderer {
       c.font = `700 ${38 * u}px ${this.options.textFont}`;
       c.fillText(kmText(trip.km), x + w - 36 * u, yy + 7 * u);
     };
+    this.hitBoxes.endCard = [x, y, w, h];
     if (scrolling) {
       const footerH = (this.options.modes ? 78 : 30) * u;
       const winTop = y + 20 * u;

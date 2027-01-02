@@ -1,14 +1,25 @@
 // English is the base language: source texts in the UI and video are English.
 // To add a language, copy de.js, translate the values and register the file here.
+import bn from './bn.js';
 import de from './de.js';
 import en from './en.js';
 import es from './es.js';
 import fr from './fr.js';
+import hi from './hi.js';
+import id from './id.js';
+import ja from './ja.js';
+import mr from './mr.js';
 import pt from './pt.js';
+import ru from './ru.js';
+import te from './te.js';
+import zh from './zh.js';
 
-const FILES = { de, en, es, fr, pt };
+const FILES = { bn, de, en, es, fr, hi, id, ja, mr, pt, ru, te, zh };
 
-export const LANGUAGES = { en: 'English', de: 'Deutsch', es: 'Español', fr: 'Français', pt: 'Português' };
+export const LANGUAGES = {
+  en: 'English', de: 'Deutsch', es: 'Español', fr: 'Français', pt: 'Português', ru: 'Русский',
+  zh: '中文', ja: '日本語', id: 'Bahasa Indonesia', hi: 'हिन्दी', bn: 'বাংলা', mr: 'मराठी', te: 'తెలుగు',
+};
 
 export function pickLanguage(saved, preferred = []) {
   if (LANGUAGES[saved]) return saved;

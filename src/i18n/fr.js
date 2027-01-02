@@ -1,4 +1,4 @@
-// French translations. Keys are the English source texts.
+// Generated translations. Keys are the English source texts.
 export default {
   locale: "fr-FR",
   texts: {
@@ -127,5 +127,13 @@ export default {
     "This is not a Google Timeline export. Expected: Timeline.json, Zeitachse.json or location-history.json.": "Ceci n'est pas un export Google Timeline. Attendu : Timeline.json, Zeitachse.json ou location-history.json.",
     "The file contains no visits or trips.": "Le fichier ne contient ni visites ni trajets.",
     "This browser cannot create MP4 files. Please use a current version of Chrome or Edge.": "Ce navigateur ne peut pas créer de fichiers MP4. Utilisez une version actuelle de Chrome ou Edge.",
+    "Arrange text elements freely": "Disposer librement les textes",
+    "Drag the dashed boxes in the preview. Arrow keys nudge the selected element, Shift for bigger steps.": "Faites glisser les cadres en pointillés dans l'aperçu. Les flèches déplacent l'élément sélectionné finement, avec Maj plus largement.",
+    "Reset positions": "Réinitialiser les positions",
+    "Kilometre counter": "Compteur de kilomètres",
+    "Info line": "Ligne d'info",
+    "Title": "Titre",
+    "TRIP TO line": "Ligne « VOYAGE À »",
+    "End card": "Carte de fin",
   },
 };

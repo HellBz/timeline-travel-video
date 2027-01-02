@@ -6,6 +6,7 @@ import { buildTrips, cityNamer, detectTrips, suggestHome } from './trips.js';
 import { FONTS, MAPS, TravelRenderer } from './renderer.js';
 import { exportMp4 } from './exporter.js';
 import { LANGUAGES, collect, language, locale, pickLanguage, setLanguage, tr } from './i18n/index.js';
+import { OverlayEditor } from './overlay-edit.js';
 
 const app = document.querySelector('#app');
 app.innerHTML = `
@@ -95,6 +96,9 @@ app.innerHTML = `
           <div class="field"><span>Map credit</span><select id="attribution"><option value="end">On the end card</option><option value="description">In the post description</option></select></div>
           <label class="check"><input type="checkbox" id="privacy" checked><span>Obscure home and overnight locations</span></label>
           <label class="check"><input type="checkbox" id="mode-summary" checked><span>Show kilometres by means of transport</span></label>
+          <label class="check"><input type="checkbox" id="arrange"><span>Arrange text elements freely</span></label>
+          <p class="hint hidden" id="arrange-hint">Drag the dashed boxes in the preview. Arrow keys nudge the selected element, Shift for bigger steps.</p>
+          <button type="button" class="ghost hidden" id="arrange-reset">Reset positions</button>
         </div>
       </aside>
       <section class="preview-column">
@@ -113,11 +117,12 @@ app.innerHTML = `
 const $ = (s) => document.querySelector(s);
 const state = {
   files: [], plan: new Map(), choice: {}, confirmed: {}, places: [], namer: null,
-  home: null, homeRadius: 1.5, homeName: '', chunks: [], edits: { own: {}, hidden: {}, name: {}, color: {}, mode: {}, join: {}, labels: {}, placeName: {}, placeHidden: {} },
+  home: null, homeRadius: 1.5, homeName: '', chunks: [], edits: { own: {}, hidden: {}, name: {}, color: {}, mode: {}, join: {}, labels: {}, placeName: {}, placeHidden: {}, overlays: {} },
   trips: [], title: null, map: 'satellite', playing: false, customDates: false, openPlaces: {}, demo: false,
 };
 
 let renderer;
+let overlayEditor;
 let teaser = null;
 let rebuildTimer;
 let playStart = 0;
@@ -169,6 +174,20 @@ function bind() {
   $('#home').addEventListener('change', chooseHome);
   $('#title').addEventListener('input', () => { state.title = $('#title').value.trim(); });
   for (const id of ['title', 'to-label', 'font', 'font-all', 'format', 'marker', 'camera', 'zoom', 'duration', 'labels', 'attribution', 'privacy', 'mode-summary']) $('#' + id).addEventListener('input', scheduleRender);
+  $('#arrange').onchange = () => {
+    const on = $('#arrange').checked;
+    setPlaying(false);
+    $('#arrange-hint').classList.toggle('hidden', !on);
+    $('#arrange-reset').classList.toggle('hidden', !on);
+    if (overlayEditor) {
+      if (on) overlayEditor.enable();
+      else overlayEditor.disable();
+    }
+  };
+  $('#arrange-reset').onclick = () => {
+    for (const key of Object.keys(state.edits.overlays)) delete state.edits.overlays[key];
+    scheduleRender();
+  };
   $('#confirm-suggestions').onclick = () => {
     const [from, to] = period();
     for (const [day, plan] of state.plan) if (day >= from && day <= to && plan.conflict) state.confirmed[day] = true;
@@ -426,7 +445,12 @@ async function updateRenderer() {
     zoom: +$('#zoom').value * camera, duration: $('#duration').value,
     privacy: $('#privacy').checked, modes: $('#mode-summary').checked,
     labels: $('#labels').value, attribution: $('#attribution').value,
+    overlays: state.edits.overlays,
   });
+  if (!overlayEditor) {
+    overlayEditor = new OverlayEditor($('#canvas'), renderer, () => state.edits.overlays, () => draw((+$('#scrub').value / 1000) * renderer.duration), () => setPlaying(false));
+    if ($('#arrange').checked) overlayEditor.enable();
+  }
   const landscape = $('#format').value === 'landscape';
   $('#phone').classList.toggle('landscape', landscape);
   $('#export-format').textContent = landscape ? 'MP4 · 1920 × 1080 · 16:9' : 'MP4 · 1080 × 1920 · 9:16';
@@ -455,6 +479,7 @@ async function draw(t) {
     return;
   }
   await renderer.draw(t);
+  overlayEditor?.decorate();
   hideLoading();
   $('#scrub').value = (t / renderer.duration) * 1000;
 }
@@ -525,7 +550,7 @@ function modeOptions(selected) {
 }
 
 function labelOptions(selected) {
-  const labels = { '': 'Same as whole video', end: 'Start and destination', important: 'Important stops', all: 'All detected places', none: 'Aus' };
+  const labels = { '': 'Same as whole video', end: 'Start and destination', important: 'Important stops', all: 'All detected places', none: 'Off' };
   return Object.entries(labels).map(([k, v]) => `<option value="${k}"${(selected || '') === k ? ' selected' : ''}>${tr(v)}</option>`).join('');
 }
 

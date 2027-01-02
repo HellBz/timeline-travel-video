@@ -127,5 +127,13 @@ export default {
   "This is not a Google Timeline export. Expected: Timeline.json, Zeitachse.json or location-history.json.": "Das ist kein Google-Zeitachsen-Export. Erwartet wird Zeitachse.json, Timeline.json oder location-history.json.",
   "The file contains no visits or trips.": "Die Datei enthält keine Besuche oder Wege.",
   "This browser cannot create MP4 files. Please use a current version of Chrome or Edge.": "Dieser Browser kann MP4 nicht direkt erstellen. Bitte nutze aktuelles Chrome oder Edge.",
+    "Arrange text elements freely": "Textelemente frei anordnen",
+    "Drag the dashed boxes in the preview. Arrow keys nudge the selected element, Shift for bigger steps.": "Ziehe die gestrichelten Rahmen in der Vorschau. Pfeiltasten verschieben das gewählte Element fein, mit Umschalt gröber.",
+    "Reset positions": "Positionen zurücksetzen",
+    "Kilometre counter": "Kilometerzähler",
+    "Info line": "Infozeile",
+    "Title": "Titel",
+    "TRIP TO line": "Reise-nach-Zeile",
+    "End card": "Endkarte",
   },
 };

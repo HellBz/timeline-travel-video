@@ -1,7 +1,7 @@
 # Travel Timeline
 
 Creates a travel video (9:16 or 16:9, MP4) from Google Maps Timeline exports, right in the browser.
-The interface and video are available in German and English and default to the browser language (texts in `src/i18n.js`).
+The interface and video default to the browser language and are available in English, German, Spanish, French, Portuguese, Russian, Chinese, Japanese, Indonesian, Hindi, Bengali, Marathi and Telugu (English is the base language; translations live in `src/i18n/`).
 The location file stays on the device; only map tiles are loaded from the internet.
 
 Online: https://hellbz.github.io/timeline-travel-video/
