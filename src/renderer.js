@@ -1,4 +1,4 @@
-import { locale, tr } from './i18n.js';
+import { locale, tr } from './i18n/index.js';
 import maplibregl from 'maplibre-gl';
 import {
   mdiAirplane, mdiBike, mdiBus, mdiCar, mdiFerry, mdiMotorbike,
@@ -10,32 +10,32 @@ import { hav } from './core.js';
 const asset = (file) => new URL(file, document.baseURI).href;
 
 export const FONTS = {
-  TravelSerif: 'Klassisch (Serif)',
+  TravelSerif: 'Classic (Serif)',
   Inter: 'Modern (Inter)',
-  Poppins: 'Rund & fett (Poppins)',
-  BebasNeue: 'Plakat (Bebas Neue)',
-  Pacifico: 'Handschrift (Pacifico)',
+  Poppins: 'Round & bold (Poppins)',
+  BebasNeue: 'Poster (Bebas Neue)',
+  Pacifico: 'Handwriting (Pacifico)',
 };
 
 export const MAPS = {
   satellite: {
-    label: 'Satellit', note: 'EOX Sentinel-2', attribution: 'Sentinel-2 cloudless 2016 · EOX IT Services GmbH · s2maps.eu · CC BY 4.0',
+    label: 'Satellite', note: 'EOX Sentinel-2', attribution: 'Sentinel-2 cloudless 2016 · EOX IT Services GmbH · s2maps.eu · CC BY 4.0',
     style: raster('https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg', 11),
   },
   nasa: {
-    label: 'NASA', note: 'gemeinfrei', attribution: '',
+    label: 'NASA', note: 'public domain', attribution: '',
     style: raster('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpg', 8),
   },
   atlas: {
-    label: 'Atlas', note: 'lokal & gemeinfrei', attribution: '',
+    label: 'Atlas', note: 'local & public domain', attribution: '',
     style: atlas(),
   },
   light: {
-    label: 'Straßen hell', note: 'OpenStreetMap', attribution: 'OpenFreeMap · OpenMapTiles · Daten: OpenStreetMap',
+    label: 'Streets light', note: 'OpenStreetMap', attribution: 'OpenFreeMap · OpenMapTiles · Daten: OpenStreetMap',
     style: 'https://tiles.openfreemap.org/styles/positron',
   },
   dark: {
-    label: 'Straßen dunkel', note: 'OpenStreetMap', attribution: 'OpenFreeMap · OpenMapTiles · Daten: OpenStreetMap',
+    label: 'Streets dark', note: 'OpenStreetMap', attribution: 'OpenFreeMap · OpenMapTiles · Daten: OpenStreetMap',
     style: 'https://tiles.openfreemap.org/styles/dark',
   },
 };
@@ -113,7 +113,7 @@ export class TravelRenderer {
 
   configure(trips, options = {}) {
     this.options = {
-      title: 'Meine Reise-Timeline', titleFont: 'TravelSerif', textFont: 'Inter', marker: 'point', camera: 'normal',
+      title: 'My Travel Timeline', titleFont: 'TravelSerif', textFont: 'Inter', marker: 'point', camera: 'normal',
       zoom: 1, duration: 'auto', privacy: true, modes: true, labels: 'end', format: 'portrait', toLabel: '', ...options,
     };
     this.trips = trips.filter((t) => !t.hidden && t.km >= 1);
@@ -429,7 +429,7 @@ export class TravelRenderer {
     c.fillText(kmText(state.doneKm), W / 2, 178 * u);
     c.fillStyle = '#fff';
     c.font = `600 ${34 * u}px ${this.options.textFont}`;
-    const sub = state.active ? `${state.active.trip.name} · ${formatDates(state.active.trip.t0, state.active.trip.t1)}` : `${this.trips.length} ${tr(this.trips.length === 1 ? 'Reise' : 'Reisen')}`;
+    const sub = state.active ? `${state.active.trip.name} · ${formatDates(state.active.trip.t0, state.active.trip.t1)}` : `${this.trips.length} ${tr(this.trips.length === 1 ? 'Trip' : 'Trips')}`;
     c.fillText(sub, W / 2, 232 * u);
     if (this.options.title) {
       const font = this.options.titleFont;
@@ -441,7 +441,7 @@ export class TravelRenderer {
     if (state.active) {
       c.font = `700 ${48 * u}px ${this.options.textFont}`;
       c.fillStyle = '#fff';
-      const tripTo = `${this.options.toLabel || tr('REISE NACH')} `;
+      const tripTo = `${this.options.toLabel || tr('TRIP TO')} `;
       c.fillText(tripTo, W / 2 - c.measureText(state.active.trip.name).width / 2, H - 205 * u);
       const x = W / 2 + c.measureText(tripTo).width / 2;
       c.fillStyle = state.active.trip.color;
@@ -523,9 +523,9 @@ export class TravelRenderer {
     const c = this.ctx;
     const modes = {};
     this.trips.forEach((t) => Object.entries(t.modes).forEach(([m, km]) => { modes[m] = (modes[m] || 0) + km; }));
-    const names = { car: 'Auto', motorcycle: 'Motorrad', bike: 'Rad', walk: 'Zu Fuß', bus: 'Bus', tram: 'Tram', train: 'Bahn', ship: 'Schiff', plane: 'Flug' };
+    const names = { car: 'Car', motorcycle: 'Motorcycle', bike: 'Bike', walk: 'Walking', bus: 'Bus', tram: 'Tram', train: 'Train', ship: 'Ship', plane: 'Flight' };
     const text = Object.entries(modes).filter(([, km]) => km >= 1).sort((a, b) => b[1] - a[1]).slice(0, 4)
-      .map(([m, km]) => `${tr(names[m] || 'Sonstiges')} ${kmText(km)}`).join('  ·  ');
+      .map(([m, km]) => `${tr(names[m] || 'Other')} ${kmText(km)}`).join('  ·  ');
     c.textAlign = 'center';
     c.fillStyle = '#c1cad7';
     c.font = `500 ${21 * u}px ${this.options.textFont}`;

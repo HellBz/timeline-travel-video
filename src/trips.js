@@ -1,4 +1,4 @@
-import { tr } from './i18n.js';
+import { tr } from './i18n/index.js';
 import { hav, DAY, HOME_TOUCH } from './core.js';
 
 export const COLORS = ['#ff7a45', '#38c8ff', '#4be896', '#ce82ff', '#ffd166', '#ff6f9f', '#7ce0d3', '#a8c64a', '#8fa6ff', '#ff9f6b'];
@@ -123,7 +123,7 @@ export function detectTrips(data, home, namer, { minKm = 50, homeTouch = HOME_TO
       if (rest.length) parts.push({ acts: rest, kind: 'main' });
     } else parts.push({ acts, kind: 'main' });
     const far = (l, o) => { let b = l[0].b, m = -1; for (const a of l) for (const q of a.line) { const d = hav(o, q); if (d > m) { m = d; b = q; } } return b; };
-    const label = (p) => namer.city(p) || { name: tr('Unterwegs'), p };
+    const label = (p) => namer.city(p) || { name: tr('On the road'), p };
     const dest = label(base ? base.p : far(acts, home));
     parts.forEach((p, k) => {
       const d = p.kind === 'main' ? dest : label(p.nights.length ? findBases(p.nights).sort((a, b) => b.ts.length - a.ts.length)[0].p : far(p.acts, base.p));

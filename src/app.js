@@ -5,106 +5,106 @@ import { dayOf, hav, mergeFiles, parseTimeline, planDays } from './core.js';
 import { buildTrips, cityNamer, detectTrips, suggestHome } from './trips.js';
 import { FONTS, MAPS, TravelRenderer } from './renderer.js';
 import { exportMp4 } from './exporter.js';
-import { LANGUAGES, collect, language, locale, pickLanguage, setLanguage, tr } from './i18n.js';
+import { LANGUAGES, collect, language, locale, pickLanguage, setLanguage, tr } from './i18n/index.js';
 
 const app = document.querySelector('#app');
 app.innerHTML = `
-  <header><div class="brand"><span class="brand-mark">R</span><b>Reise-Timeline</b><small>Deine Wege. Dein Film.</small></div>
-    <span class="privacy">Alles bleibt auf diesem Gerät</span>
-    <select id="language" aria-label="Sprache">${Object.entries(LANGUAGES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
-    <button class="soft menu-open hidden" id="menu-open" aria-controls="menu" aria-expanded="false">☰ Menü</button></header>
+  <header><div class="brand"><span class="brand-mark">R</span><b>Travel Timeline</b><small>Your routes. Your film.</small></div>
+    <span class="privacy">Everything stays on your device</span>
+    <select id="language" aria-label="Language">${Object.entries(LANGUAGES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+    <button class="soft menu-open hidden" id="menu-open" aria-controls="menu" aria-expanded="false">☰ Menu</button></header>
   <main>
     <section id="empty" class="empty">
       <div class="hero">
-        <p class="eyebrow">Google Maps Timeline → Reisevideo</p>
-        <h1>Ein Jahr unterwegs.<br><i>In einem Film.</i></h1>
-        <p>Ziehe deine Zeitachsen-Dateien hier hinein. Das Tool erkennt Reisen, Kilometer und Verkehrsmittel automatisch.</p>
+        <p class="eyebrow">Google Maps Timeline → travel video</p>
+        <h1>A year on the move.<br><i>In one film.</i></h1>
+        <p>Drop your Timeline files here. The tool detects trips, kilometres and means of transport automatically.</p>
       </div>
       <div class="teaser" id="teaser">
         <div class="phone" id="phone">
           <div id="map"></div><canvas id="canvas" width="1080" height="1920"></canvas>
-          <div id="loading">Vorschau wird geladen …</div>
-          <button id="play" aria-label="Vorschau abspielen">▶</button>
+          <div id="loading">Loading preview …</div>
+          <button id="play" aria-label="Play preview">▶</button>
         </div>
-        <small>Beispiel mit erfundenen Reisen</small>
+        <small>Example with invented trips</small>
         <small id="teaser-attribution"></small>
       </div>
       <div class="start">
         <label class="drop" id="drop">
           <input id="files" type="file" accept=".json,application/json" multiple>
-          <span class="upload-icon">↑</span><strong>Zeitachsen-Dateien auswählen</strong>
-          <small>Mehrere Handys erlaubt · JSON · bleibt lokal</small>
+          <span class="upload-icon">↑</span><strong>Choose Timeline files</strong>
+          <small>Multiple phones allowed · JSON · stays local</small>
         </label>
-        <button class="soft show-demo" id="show-demo">▶ Demo ansehen</button>
-        <details><summary>Wo finde ich die Datei?</summary><div class="howto">
-          <p><b>Android:</b> Handy-Einstellungen → Standort → Standortdienste → Zeitachse → Zeitachsendaten exportieren. Du erhältst eine Datei namens Timeline.json.</p>
-          <p><b>iPhone:</b> Google Maps → Profilbild → Deine Zeitachse → ⋯ → Standort- &amp; Datenschutzeinstellungen → Zeitachsendaten exportieren. Die Datei heißt location-history.json.</p>
-          <p><b>Auf den Computer:</b> Per E-Mail, AirDrop, Google Drive oder USB-Kabel übertragen – dann hier ablegen. Die Datei bleibt auf deinem Gerät.</p>
+        <button class="soft show-demo" id="show-demo">▶ Show demo</button>
+        <details><summary>Where do I find the file?</summary><div class="howto">
+          <p><b>Android:</b> Phone Settings → Location → Location services → Timeline → Export Timeline data. You get a file named Timeline.json.</p>
+          <p><b>iPhone:</b> Google Maps → profile picture → Your Timeline → ⋯ → Location &amp; privacy settings → Export Timeline data. The file is named location-history.json.</p>
+          <p><b>To your computer:</b> Transfer it by email, AirDrop, Google Drive or USB cable – then drop it here. The file stays on your device.</p>
         </div></details>
       </div>
     </section>
     <section id="studio" class="studio hidden">
       <div class="menu-backdrop" id="menu-backdrop"></div>
       <aside id="menu">
-        <div class="aside-title"><div><span id="file-count"></span><h2>Dein Reisejahr</h2></div><button class="ghost" id="add-files">+ Datei</button><button class="ghost menu-close" id="menu-close" aria-label="Menü schließen">✕</button></div>
+        <div class="aside-title"><div><span id="file-count"></span><h2>Your travel year</h2></div><button class="ghost" id="add-files">+ File</button><button class="ghost menu-close" id="menu-close" aria-label="Close menu">✕</button></div>
         <div class="section demo-note hidden" id="demo-note">
-          <span>Du siehst eine Demo mit erfundenen Reisen.</span>
-          <button class="primary" id="load-own">Eigene Zeitachse laden</button>
+          <span>You are viewing a demo with invented trips.</span>
+          <button class="primary" id="load-own">Load your own Timeline</button>
         </div>
         <div class="section">
-          <label>Zeitraum</label>
-          <div class="row"><select id="year"></select><button class="soft" id="custom-dates">Von–Bis</button></div>
-          <div class="dates hidden" id="dates"><input type="date" id="from"><span>bis</span><input type="date" id="to"></div>
+          <label>Period</label>
+          <div class="row"><select id="year"></select><button class="soft" id="custom-dates">From–to</button></div>
+          <div class="dates hidden" id="dates"><input type="date" id="from"><span>to</span><input type="date" id="to"></div>
           <div class="months" id="months"></div>
         </div>
         <div class="section">
-          <label for="home">Heimatort</label>
-          <input id="home" list="places" autocomplete="off" placeholder="Stadt eingeben">
+          <label for="home">Home town</label>
+          <input id="home" list="places" autocomplete="off" placeholder="Enter a city">
           <datalist id="places"></datalist>
-          <small class="hint">Von hier aus erkennt das Tool deine Reisen.</small>
+          <small class="hint">The tool detects your trips from here.</small>
         </div>
         <div class="section hidden" id="conflict-section">
-          <div class="section-head"><label>Kollisionen</label><span class="danger-pill" id="conflict-count"></span></div>
-          <p class="hint">Zwei Handys zeigen dich am selben Tag an verschiedenen Orten. Wähle eine Timeline.</p>
-          <button class="soft conflict-all" id="confirm-suggestions">Alle Vorschläge bestätigen</button>
+          <div class="section-head"><label>Conflicts</label><span class="danger-pill" id="conflict-count"></span></div>
+          <p class="hint">Two phones show you in different places on the same day. Choose one timeline.</p>
+          <button class="soft conflict-all" id="confirm-suggestions">Confirm all suggestions</button>
           <div id="conflicts"></div>
         </div>
         <div class="section">
-          <div class="section-head"><label>Reisen</label><span class="muted" id="trip-count"></span></div>
+          <div class="section-head"><label>Trips</label><span class="muted" id="trip-count"></span></div>
           <div id="trips"></div>
         </div>
         <div class="section">
-          <label for="title">Titel im Video</label>
-          <input id="title" maxlength="60" autocomplete="off" placeholder="Ohne Titel">
-          <div class="field"><span>Zeile über dem Reiseziel</span><input id="to-label" maxlength="40" autocomplete="off" placeholder="REISE NACH"></div>
-          <div class="field"><span>Schriftart</span><select id="font">${Object.entries(FONTS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
-          <label class="check"><input type="checkbox" id="font-all"><span>Schriftart für alle Texte im Video</span></label>
+          <label for="title">Title in the video</label>
+          <input id="title" maxlength="60" autocomplete="off" placeholder="No title">
+          <div class="field"><span>Line above the destination</span><input id="to-label" maxlength="40" autocomplete="off" placeholder="TRIP TO"></div>
+          <div class="field"><span>Font</span><select id="font">${Object.entries(FONTS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+          <label class="check"><input type="checkbox" id="font-all"><span>Use this font for all text in the video</span></label>
         </div>
         <div class="section">
-          <label>Kartenstil</label>
+          <label>Map style</label>
           <div class="map-grid" id="map-grid"></div>
         </div>
         <div class="section">
           <label>Animation</label>
-          <div class="field"><span>Format</span><select id="format"><option value="portrait">Hochformat 9:16</option><option value="landscape">Querformat 16:9</option></select></div>
-          <div class="field"><span>Marker</span><select id="marker"><option value="point">Punkt</option><option value="mode">Verkehrsmittel</option><option value="icon">Verkehrsmittel ohne Kreis</option></select></div>
-          <div class="field"><span>Bewegung</span><select id="camera"><option value="quiet">Ruhig</option><option value="normal" selected>Normal</option><option value="dynamic">Dynamisch</option></select></div>
-          <div class="field"><span>Zoomstärke</span><input type="range" id="zoom" min="0" max="2" step=".1" value="1"></div>
-          <div class="field"><span>Videolänge</span><select id="duration"><option value="auto">Normales Tempo</option><option>28</option><option>30</option><option>60</option><option>90</option></select></div>
-          <div class="field"><span>Ortsnamen</span><select id="labels"><option value="end">Start und Ziel</option><option value="important">Wichtige Zwischenorte</option><option value="all">Alle erkannten Orte</option><option value="none">Aus</option></select></div>
-          <div class="field"><span>Kartenhinweis</span><select id="attribution"><option value="end">Auf der Schlusskarte</option><option value="description">In der Postbeschreibung</option></select></div>
-          <label class="check"><input type="checkbox" id="privacy" checked><span>Wohn- und Übernachtungsorte verschleiern</span></label>
-          <label class="check"><input type="checkbox" id="mode-summary" checked><span>Kilometer nach Verkehrsmittel zeigen</span></label>
+          <div class="field"><span>Format</span><select id="format"><option value="portrait">Portrait 9:16</option><option value="landscape">Landscape 16:9</option></select></div>
+          <div class="field"><span>Marker</span><select id="marker"><option value="point">Dot</option><option value="mode">Means of transport</option><option value="icon">Transport without circle</option></select></div>
+          <div class="field"><span>Camera movement</span><select id="camera"><option value="quiet">Calm</option><option value="normal" selected>Normal</option><option value="dynamic">Dynamic</option></select></div>
+          <div class="field"><span>Zoom strength</span><input type="range" id="zoom" min="0" max="2" step=".1" value="1"></div>
+          <div class="field"><span>Video length</span><select id="duration"><option value="auto">Normal speed</option><option>28</option><option>30</option><option>60</option><option>90</option></select></div>
+          <div class="field"><span>Place names</span><select id="labels"><option value="end">Start and destination</option><option value="important">Important stops</option><option value="all">All detected places</option><option value="none">Off</option></select></div>
+          <div class="field"><span>Map credit</span><select id="attribution"><option value="end">On the end card</option><option value="description">In the post description</option></select></div>
+          <label class="check"><input type="checkbox" id="privacy" checked><span>Obscure home and overnight locations</span></label>
+          <label class="check"><input type="checkbox" id="mode-summary" checked><span>Show kilometres by means of transport</span></label>
         </div>
       </aside>
       <section class="preview-column">
-        <div class="preview-top"><div><p class="eyebrow">Vorschau</p><h2 id="summary"></h2></div><span id="length"></span></div>
+        <div class="preview-top"><div><p class="eyebrow">Preview</p><h2 id="summary"></h2></div><span id="length"></span></div>
         <input id="scrub" type="range" min="0" max="1000" value="0">
         <div class="export-row">
-          <div><b id="export-format">MP4 · 1080 × 1920 · 9:16</b><small id="export-note">Ohne Ton, bereit für Reels und Stories</small></div>
-          <button class="primary" id="download">Video erstellen</button>
+          <div><b id="export-format">MP4 · 1080 × 1920 · 9:16</b><small id="export-note">No sound, ready for Reels and Stories</small></div>
+          <button class="primary" id="download">Create video</button>
         </div>
-        <div class="progress hidden" id="progress"><i></i><span>Video wird erstellt …</span></div>
+        <div class="progress hidden" id="progress"><i></i><span>Creating video …</span></div>
         <p class="attribution-note hidden" id="attribution-note"></p>
       </section>
     </section>
@@ -150,7 +150,7 @@ async function changeLanguage(next) {
     }
   }
   const home = state.rawPlaces.find((p) => p[0] === state.homeName || p[5] === state.homeName);
-  state.homeName = home ? (next !== 'de' && home[5]) || home[0] : tr('Mein Zuhause');
+  state.homeName = home ? (next !== 'de' && home[5]) || home[0] : tr('My home');
   $('#home').value = state.homeName;
   await rebuild();
 }
@@ -191,7 +191,7 @@ function toggleMenu(open) {
 async function loadFiles(fileList) {
   const list = [...fileList].filter((f) => /\.json$/i.test(f.name));
   if (!list.length) return;
-  $('#drop strong').textContent = tr('Dateien werden gelesen …');
+  $('#drop strong').textContent = tr('Reading files …');
   const results = await Promise.all(list.map(async (file) => {
     try {
       return parseTimeline(JSON.parse(await file.text()), file.name);
@@ -277,7 +277,7 @@ function configureTeaser() {
   const home = suggestHome([file]);
   const data = mergeFiles([file], planDays([file]), {}, '2026-01-01', '2026-12-31');
   renderer.configure(buildTrips(detectTrips(data, home, state.namer)), {
-    title: `${tr('Meine Reise-Timeline')} 2026`, home, duration: '30', camera: 1,
+    title: `${tr('My Travel Timeline')} 2026`, home, duration: '30', camera: 1,
   });
   if (teaser.still) drawTeaserStill();
 }
@@ -296,7 +296,7 @@ async function openStudio(files) {
   state.plan = planDays(state.files);
   state.home = suggestHome(state.files);
   const city = state.namer.city(state.home) || state.namer.town(state.home);
-  state.homeName = city?.name || tr('Mein Zuhause');
+  state.homeName = city?.name || tr('My home');
   $('#home').value = state.homeName;
   setupPeriod();
   $('#demo-note').classList.toggle('hidden', !state.demo);
@@ -344,8 +344,8 @@ async function rebuild() {
   renderConflicts(from, to);
   renderTrips();
   renderMapChoices();
-  $('#file-count').textContent = `${state.files.length} ${tr(state.files.length === 1 ? 'Datei' : 'Dateien')}`;
-  $('#trip-count').textContent = `${state.trips.filter((t) => !t.hidden).length} ${tr('erkannt')}`;
+  $('#file-count').textContent = `${state.files.length} ${tr(state.files.length === 1 ? 'file' : 'files')}`;
+  $('#trip-count').textContent = `${state.trips.filter((t) => !t.hidden).length} ${tr('detected')}`;
   await updateRenderer();
 }
 
@@ -355,7 +355,7 @@ function renderMonths(from, to) {
   $('#months').innerHTML = months.map((m) => {
     const days = [...state.plan].filter(([d]) => d.startsWith(m));
     const conflict = days.some(([d, x]) => x.conflict && !state.confirmed[d]);
-    return `<span class="${days.length ? 'has' : ''} ${conflict ? 'bad' : ''}" title="${days.length ? `${days.length} ${tr('Tage vorhanden')}` : tr('Keine Daten')}">${new Date(m + '-02').toLocaleDateString(locale(), { month: 'narrow' })}</span>`;
+    return `<span class="${days.length ? 'has' : ''} ${conflict ? 'bad' : ''}" title="${days.length ? `${days.length} ${tr('days available')}` : tr('No data')}">${new Date(m + '-02').toLocaleDateString(locale(), { month: 'narrow' })}</span>`;
   }).join('');
 }
 
@@ -364,12 +364,12 @@ function renderConflicts(from, to) {
   $('#conflict-section').classList.toggle('hidden', !conflicts.length);
   $('#menu-open').classList.toggle('alert', unresolvedConflicts());
   const open = conflicts.filter(([d]) => !state.confirmed[d]).length;
-  $('#conflict-count').textContent = open ? `${open} ${tr('offen')}` : tr('gelöst');
+  $('#conflict-count').textContent = open ? `${open} ${tr('open')}` : tr('resolved');
   $('#conflicts').innerHTML = conflicts.map(([d, p]) => `
     <div class="conflict ${state.confirmed[d] ? 'resolved' : ''}">
       <b>${new Date(d + 'T12:00:00').toLocaleDateString(locale(), { weekday: 'short', day: '2-digit', month: '2-digit' })}</b>
       <select data-conflict="${d}">${p.files.map((x) => `<option value="${x.i}"${(state.choice[d] ?? p.pick) === x.i ? ' selected' : ''}>${esc(state.files[x.i].name)} · ${Math.round(x.km)} km</option>`).join('')}</select>
-      <button data-confirm="${d}">${state.confirmed[d] ? '✓' : tr('Bestätigen')}</button>
+      <button data-confirm="${d}">${state.confirmed[d] ? '✓' : tr('Confirm')}</button>
     </div>`).join('');
   document.querySelectorAll('[data-conflict]').forEach((el) => el.onchange = () => { state.choice[el.dataset.conflict] = +el.value; state.confirmed[el.dataset.conflict] = false; rebuild(); });
   document.querySelectorAll('[data-confirm]').forEach((el) => el.onclick = () => { state.confirmed[el.dataset.confirm] = true; rebuild(); });
@@ -382,19 +382,19 @@ function renderTrips() {
       <div class="trip-main"><input class="trip-name" value="${esc(t.name)}" data-name="${t.id}">
         <small>${dateRange(t)} · ${Math.round(t.km).toLocaleString(locale())} km</small>
         <div class="trip-actions">
-          <select data-mode="${t.id}"><option value="">${tr('Verkehrsmittel automatisch')}</option>${modeOptions(t.mode)}</select>
-          ${i ? `<button data-join="${t.id}" data-target="${state.trips[i - 1].id}">${tr('Mit vorheriger verbinden')}</button>` : ''}
+          <select data-mode="${t.id}"><option value="">${tr('Transport: automatic')}</option>${modeOptions(t.mode)}</select>
+          ${i ? `<button data-join="${t.id}" data-target="${state.trips[i - 1].id}">${tr('Merge with previous')}</button>` : ''}
         </div>
-        <details class="place-names" data-places="${t.id}" ${state.openPlaces[t.id] ? 'open' : ''}><summary>${tr('Ortsnamen')}</summary>
+        <details class="place-names" data-places="${t.id}" ${state.openPlaces[t.id] ? 'open' : ''}><summary>${tr('Place names')}</summary>
           <select data-labels="${t.id}">${labelOptions(t.labels)}</select>
-          ${t.places.map((p) => `<div><input type="checkbox" aria-label="${esc(p.name)} ${tr('anzeigen')}" data-place-show="${esc(p.name)}" ${p.hidden ? '' : 'checked'}><input aria-label="${tr('Name für')} ${esc(p.name)}" value="${esc(p.text)}" data-place-name="${esc(p.name)}"></div>`).join('')}
+          ${t.places.map((p) => `<div><input type="checkbox" aria-label="${esc(p.name)} ${tr('show')}" data-place-show="${esc(p.name)}" ${p.hidden ? '' : 'checked'}><input aria-label="${tr('Name for')} ${esc(p.name)}" value="${esc(p.text)}" data-place-name="${esc(p.name)}"></div>`).join('')}
         </details>
       </div>
       <label class="switch"><input type="checkbox" data-visible="${t.id}" ${t.hidden ? '' : 'checked'}><i></i></label>
     </article>`).join('');
   const side = state.chunks.filter((c) => c.side);
-  if (side.length) $('#trips').insertAdjacentHTML('beforeend', `<details class="side-trips"><summary>${side.length} ${tr('Ausflüge prüfen')}</summary>${side.map((c) => `
-    <label><input type="checkbox" data-own="${c.id}" ${(state.edits.own[c.id] ?? c.own) ? 'checked' : ''}><span>${c.dest.name} · ${Math.round(c.acts.reduce((s, a) => s + a.km, 0))} km ${c.nights ? `· ${c.nights} ${tr(c.nights === 1 ? 'Nacht' : 'Nächte')}` : `· ${tr('Tagesausflug')}`}</span></label>`).join('')}</details>`);
+  if (side.length) $('#trips').insertAdjacentHTML('beforeend', `<details class="side-trips"><summary>${side.length} ${tr('excursions to check')}</summary>${side.map((c) => `
+    <label><input type="checkbox" data-own="${c.id}" ${(state.edits.own[c.id] ?? c.own) ? 'checked' : ''}><span>${c.dest.name} · ${Math.round(c.acts.reduce((s, a) => s + a.km, 0))} km ${c.nights ? `· ${c.nights} ${tr(c.nights === 1 ? 'night' : 'nights')}` : `· ${tr('day trip')}`}</span></label>`).join('')}</details>`);
   document.querySelectorAll('[data-name]').forEach((e) => e.onchange = () => { state.edits.name[e.dataset.name] = e.value; rebuild(); });
   document.querySelectorAll('[data-color]').forEach((e) => e.oninput = () => { state.edits.color[e.dataset.color] = e.value; scheduleRender(); });
   document.querySelectorAll('[data-visible]').forEach((e) => e.onchange = () => { state.edits.hidden[e.dataset.visible] = !e.checked; rebuild(); });
@@ -419,7 +419,7 @@ async function updateRenderer() {
   const titleFont = $('#font').value;
   const textFont = $('#font-all').checked ? titleFont : 'Inter';
   await Promise.all([titleFont, textFont].map((f) => document.fonts.load(`50px ${f}`)));
-  if (state.title === null) $('#title').value = `${tr('Meine Reise-Timeline')} ${period()[0].slice(0, 4)}`;
+  if (state.title === null) $('#title').value = `${tr('My Travel Timeline')} ${period()[0].slice(0, 4)}`;
   renderer.configure(trips, {
     title: state.title ?? $('#title').value, titleFont, textFont,
     home: state.home, marker: $('#marker').value, camera, toLabel: $('#to-label').value.trim(), format: $('#format').value,
@@ -430,16 +430,16 @@ async function updateRenderer() {
   const landscape = $('#format').value === 'landscape';
   $('#phone').classList.toggle('landscape', landscape);
   $('#export-format').textContent = landscape ? 'MP4 · 1920 × 1080 · 16:9' : 'MP4 · 1080 × 1920 · 9:16';
-  $('#length').textContent = `${Math.round(renderer.duration)} ${tr('Sekunden')}`;
-  $('#summary').textContent = `${trips.length} ${tr(trips.length === 1 ? 'Reise' : 'Reisen')} · ${Math.round(trips.reduce((s, t) => s + t.km, 0)).toLocaleString(locale())} km`;
+  $('#length').textContent = `${Math.round(renderer.duration)} ${tr('seconds')}`;
+  $('#summary').textContent = `${trips.length} ${tr(trips.length === 1 ? 'Trip' : 'Trips')} · ${Math.round(trips.reduce((s, t) => s + t.km, 0)).toLocaleString(locale())} km`;
   $('#download').disabled = !trips.length || unresolvedConflicts();
-  $('#export-note').textContent = tr(unresolvedConflicts() ? 'Bitte zuerst die roten Kollisionen bestätigen'
-    : landscape ? 'Ohne Ton, bereit für YouTube' : 'Ohne Ton, bereit für Reels und Stories');
+  $('#export-note').textContent = tr(unresolvedConflicts() ? 'Please confirm the red conflicts first'
+    : landscape ? 'No sound, ready for YouTube' : 'No sound, ready for Reels and Stories');
   const attr = MAPS[state.map].attribution;
   $('#attribution-note').classList.toggle('hidden', !attr);
   $('#attribution-note').textContent = attr
-    ? ($('#attribution').value === 'description' ? `${tr('Für die Postbeschreibung kopieren:')} ${attr}` : `${tr('Kartenhinweis auf der Schlusskarte:')} ${attr}`)
-    : tr('Diese Karte braucht keinen verpflichtenden Kartenhinweis.');
+    ? ($('#attribution').value === 'description' ? `${tr('Copy into your post description:')} ${attr}` : `${tr('Map credit on the end card:')} ${attr}`)
+    : tr('This map does not require a credit.');
   await draw((+$('#scrub').value / 1000) * renderer.duration);
 }
 
@@ -499,11 +499,11 @@ async function download() {
     await updateRenderer();
     const blob = await exportMp4(renderer, 30, (p) => {
       bar.querySelector('i').style.width = `${p * 100}%`;
-      bar.querySelector('span').textContent = `${tr('Video wird erstellt …')} ${Math.round(p * 100)} %`;
+      bar.querySelector('span').textContent = `${tr('Creating video …')} ${Math.round(p * 100)} %`;
     });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `${tr('Reise-Timeline').replace(' ', '-')}-${period()[0].slice(0, 4)}.mp4`;
+    a.download = `${tr('Travel Timeline').replace(' ', '-')}-${period()[0].slice(0, 4)}.mp4`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   } catch (error) {
@@ -520,12 +520,12 @@ function unresolvedConflicts() {
 }
 
 function modeOptions(selected) {
-  const modes = { car: 'Auto', motorcycle: 'Motorrad', bike: 'Fahrrad', walk: 'Zu Fuß', bus: 'Bus', tram: 'Straßenbahn', train: 'Bahn', ship: 'Schiff', plane: 'Flugzeug' };
+  const modes = { car: 'Car', motorcycle: 'Motorcycle', bike: 'Bicycle', walk: 'Walking', bus: 'Bus', tram: 'Tram', train: 'Train', ship: 'Ship', plane: 'Plane' };
   return Object.entries(modes).map(([k, v]) => `<option value="${k}"${selected === k ? ' selected' : ''}>${tr(v)}</option>`).join('');
 }
 
 function labelOptions(selected) {
-  const labels = { '': 'Wie im ganzen Video', end: 'Start und Ziel', important: 'Wichtige Zwischenorte', all: 'Alle erkannten Orte', none: 'Aus' };
+  const labels = { '': 'Same as whole video', end: 'Start and destination', important: 'Important stops', all: 'All detected places', none: 'Aus' };
   return Object.entries(labels).map(([k, v]) => `<option value="${k}"${(selected || '') === k ? ' selected' : ''}>${tr(v)}</option>`).join('');
 }
 

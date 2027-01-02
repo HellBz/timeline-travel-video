@@ -1,4 +1,4 @@
-import { tr } from './i18n.js';
+import { tr } from './i18n/index.js';
 // Local time is represented throughout as wall-clock time in UTC milliseconds.
 export const DAY = 864e5;
 export const HOME_TOUCH = 1.5;
@@ -43,7 +43,7 @@ export function modeOf(type = '') {
   return 'other';
 }
 
-export function parseTimeline(json, name = 'Datei') {
+export function parseTimeline(json, name = 'File') {
   const acts = [], visits = [], pts = [];
   const addAct = (t0, t1, a, b, km, type, line) => {
     if (!a || !b || !(t1 >= t0)) return;
@@ -85,7 +85,7 @@ export function parseTimeline(json, name = 'Datei') {
       }
     }
   } else {
-    throw new Error(tr('Das ist kein Google-Zeitachsen-Export. Erwartet wird Zeitachse.json, Timeline.json oder location-history.json.'));
+    throw new Error(tr('This is not a Google Timeline export. Expected: Timeline.json, Zeitachse.json or location-history.json.'));
   }
   pts.sort((x, y) => x[0] - y[0]);
   acts.sort((x, y) => x.t0 - y.t0);
@@ -101,7 +101,7 @@ export function parseTimeline(json, name = 'Datei') {
     a.line = despike(a.line);
     if (!a.km) for (let i = 1; i < a.line.length; i++) a.km += hav(a.line[i - 1], a.line[i]);
   }
-  if (!acts.length && !visits.length) throw new Error(tr('Die Datei enthält keine Besuche oder Wege.'));
+  if (!acts.length && !visits.length) throw new Error(tr('The file contains no visits or trips.'));
   return { name, acts, visits, days: dayStats(acts, visits) };
 }
 

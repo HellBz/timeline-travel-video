@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { merc, planCamera, routePoint, tripProgress } from '../src/camera.js';
 import { dayOf, hav, mergeFiles, parseTimeline, planDays } from '../src/core.js';
 import { demoTimeline } from '../src/demo.js';
-import { pickLanguage } from '../src/i18n.js';
+import { pickLanguage } from '../src/i18n/index.js';
 import { buildTrips, cityNamer, detectTrips, roundSum, suggestHome } from '../src/trips.js';
 
 const at = (s) => Date.parse(s + 'Z');

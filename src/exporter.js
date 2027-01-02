@@ -1,4 +1,4 @@
-import { tr } from './i18n.js';
+import { tr } from './i18n/index.js';
 import {
   BufferTarget, CanvasSource, Mp4OutputFormat, Output, Quality, canEncodeVideo,
 } from 'mediabunny';
@@ -6,7 +6,7 @@ import {
 export async function exportMp4(renderer, fps = 30, progress = () => {}) {
   const width = renderer.canvas.width, height = renderer.canvas.height;
   if (!await canEncodeVideo('avc', { width, height, frameRate: fps, quality: new Quality({ bitrate: 12e6 }) })) {
-    throw new Error(tr('Dieser Browser kann MP4 nicht direkt erstellen. Bitte nutze aktuelles Chrome oder Edge.'));
+    throw new Error(tr('This browser cannot create MP4 files. Please use a current version of Chrome or Edge.'));
   }
   const target = new BufferTarget();
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target });
