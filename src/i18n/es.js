@@ -2,6 +2,12 @@
 export default {
   locale: "es-ES",
   texts: {
+    "Element": "Elemento",
+    "Color": "Color",
+    "Size": "Tamaño",
+    "Width": "Ancho",
+    "Height": "Alto",
+    "Safe zones": "Zonas seguras",
     "File": "Archivo",
     "Travel Timeline": "Timeline de viajes",
     "Your routes. Your film.": "Tus rutas. Tu película.",

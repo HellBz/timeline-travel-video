@@ -8,6 +8,15 @@ const NAMES = {
   km: 'Kilometre counter', sub: 'Info line', title: 'Title', tripTo: 'TRIP TO line', endCard: 'End card',
 };
 
+// Platform UI overlays for vertical 1080 × 1920 videos, in design pixels:
+// areas covered by the platform's own interface where text should not go.
+// Sources: Meta/TikTok/Google ad safe zone specs, right rails widened for organic posts.
+const SAFE_ZONES = {
+  instagram: [[0, 0, 1080, 269], [0, 1248, 1080, 672], [0, 0, 65, 1920], [918, 0, 162, 1920]],
+  tiktok: [[0, 0, 1080, 240], [0, 1260, 1080, 660], [0, 0, 120, 1920], [900, 840, 180, 1080]],
+  youtube: [[0, 0, 1080, 288], [0, 1248, 1080, 672], [0, 0, 48, 1920], [888, 0, 192, 1920]],
+};
+
 export class OverlayEditor {
   // redraw: async () => void re-renders the current frame; positions: () => the shared positions object.
   // pause: called when a drag starts; persist: called when a position change is finished.
@@ -18,6 +27,8 @@ export class OverlayEditor {
     this.redraw = redraw;
     this.pause = pause;
     this.persist = persist;
+    this.onSelect = null;
+    this.safeZones = null;
     this.active = false;
     this.dragging = null;
     this.selected = null;
@@ -58,17 +69,19 @@ export class OverlayEditor {
     const r = this.renderer, u = r.u, W = r.canvas.width;
     const [cx, cy] = r.pos(id);
     if (id === 'endCard') {
-      const w = Math.min(W - 132 * u, 1900 * u);
+      const st = r.style('endCard');
+      const w = Math.min(W - 132 * u, 1900 * u) * st.scaleW;
       const rows = r.trips.length;
-      const h = (rows > 6 ? 650 : Math.min(650, 170 + rows * 92)) * u;
+      const h = (rows > 6 ? 650 : Math.min(650, 170 + rows * 92)) * u * st.scaleH;
       return [cx - w / 2, cy, w, h];
     }
     const c = r.ctx;
+    const sc = r.style(id).scale;
     const samples = {
-      km: [`750 ${118 * u}px ${r.options.textFont}`, '12.345 km', 118 * u],
-      sub: [`600 ${34 * u}px ${r.options.textFont}`, `5 ${tr('Trips')}`, 34 * u],
-      title: [`${50 * u}px ${r.options.titleFont}`, r.options.title || ' ', 50 * u],
-      tripTo: [`700 ${48 * u}px ${r.options.textFont}`, `${r.options.toLabel || tr('TRIP TO')} ${r.trips[0]?.name || ''}`, 48 * u],
+      km: [`750 ${118 * sc * u}px ${r.options.textFont}`, '12.345 km', 118 * sc * u],
+      sub: [`600 ${34 * sc * u}px ${r.options.textFont}`, `5 ${tr('Trips')}`, 34 * sc * u],
+      title: [`${50 * sc * u}px ${r.options.titleFont}`, r.options.title || ' ', 50 * sc * u],
+      tripTo: [`700 ${48 * sc * u}px ${r.options.textFont}`, `${r.options.toLabel || tr('TRIP TO')} ${r.trips[0]?.name || ''}`, 48 * sc * u],
     }[id];
     if (!samples) return null;
     c.font = samples[0];
@@ -109,6 +122,7 @@ export class OverlayEditor {
     this.canvas.setPointerCapture(e.pointerId);
     this.dragging = id;
     this.selected = id;
+    this.onSelect?.(id);
     // Remember where inside the element the grab happened, so it does not jump.
     const a = this.anchor(id);
     this.grabOffset = [x - a.x * this.canvas.width, y - a.y * this.canvas.height];
@@ -198,6 +212,16 @@ export class OverlayEditor {
     const c = this.renderer.ctx, u = this.renderer.u, W = this.canvas.width, H = this.canvas.height;
     const all = this.boxes();
     c.save();
+    // Platform safe zones only make sense for vertical videos.
+    if (this.safeZones && SAFE_ZONES[this.safeZones] && H > W) {
+      c.fillStyle = 'rgba(255,60,90,.16)';
+      for (const [zx, zy, zw, zh] of SAFE_ZONES[this.safeZones]) c.fillRect(zx * u, zy * u, zw * u, zh * u);
+      c.strokeStyle = 'rgba(255,60,90,.5)';
+      c.lineWidth = 1.5 * u;
+      c.setLineDash([6 * u, 5 * u]);
+      for (const [zx, zy, zw, zh] of SAFE_ZONES[this.safeZones]) c.strokeRect(zx * u, zy * u, zw * u, zh * u);
+      c.setLineDash([]);
+    }
     for (const [id, box] of Object.entries(all)) {
       if (!box) continue;
       const visible = !!this.renderer.hitBoxes?.[id];

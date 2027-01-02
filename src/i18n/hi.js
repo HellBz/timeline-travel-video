@@ -2,6 +2,12 @@
 export default {
   locale: "hi-IN",
   texts: {
+    "Element": "तत्व",
+    "Color": "रंग",
+    "Size": "आकार",
+    "Width": "चौड़ाई",
+    "Height": "ऊँचाई",
+    "Safe zones": "सुरक्षित क्षेत्र",
     "File": "फ़ाइल",
     "Travel Timeline": "यात्रा टाइमलाइन",
     "Your routes. Your film.": "आपके रास्ते। आपकी फ़िल्म।",

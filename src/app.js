@@ -3,11 +3,10 @@ import './style.css';
 import { demoTimeline } from './demo.js';
 import { dayOf, hav, mergeFiles, parseTimeline, planDays } from './core.js';
 import { buildTrips, cityNamer, detectTrips, suggestHome } from './trips.js';
-import { FONTS, MAPS, TravelRenderer } from './renderer.js';
+import { FONTS, MAPS, OVERLAY_DEFAULTS, TravelRenderer } from './renderer.js';
 import { exportMp4 } from './exporter.js';
 import { LANGUAGES, collect, language, locale, pickLanguage, setLanguage, tr } from './i18n/index.js';
 import { OverlayEditor } from './overlay-edit.js';
-import { OVERLAY_DEFAULTS } from './renderer.js';
 
 const app = document.querySelector('#app');
 app.innerHTML = `
@@ -102,6 +101,12 @@ app.innerHTML = `
           <p class="hint hidden" id="arrange-hint">Drag the dashed boxes in the preview. Arrow keys nudge the selected element, Shift for bigger steps.</p>
           <button type="button" class="ghost hidden" id="arrange-reset">Reset positions</button>
           <div id="arrange-tools" class="hidden">
+            <div class="field"><span>Element</span><select id="el-select"><option value="km">Kilometre counter</option><option value="sub">Info line</option><option value="title">Title</option><option value="tripTo">TRIP TO line</option><option value="endCard">End card</option></select></div>
+            <div class="field"><span>Color</span><input type="color" id="el-color"></div>
+            <div class="field" id="el-scale-field"><span>Size</span><input type="range" id="el-scale" min="0.5" max="2" step="0.05" value="1"></div>
+            <div class="field hidden" id="el-width-field"><span>Width</span><input type="range" id="el-scalew" min="0.6" max="1.4" step="0.02" value="1"></div>
+            <div class="field hidden" id="el-height-field"><span>Height</span><input type="range" id="el-scaleh" min="0.6" max="1.6" step="0.02" value="1"></div>
+            <div class="field"><span>Safe zones</span><select id="safe-zones"><option value="">Off</option><option value="instagram">Instagram Reels</option><option value="tiktok">TikTok</option><option value="youtube">YouTube Shorts</option></select></div>
             <div class="field"><span>Layout presets</span><select id="preset-select"><option value="">—</option></select></div>
             <div class="row preset-actions">
               <button type="button" class="soft" id="preset-save">Save</button>
@@ -139,7 +144,12 @@ function cleanPositions(src) {
   for (const [id, pos] of Object.entries(src || {})) {
     if (!(id in OVERLAY_DEFAULTS)) continue;
     if (typeof pos?.x !== 'number' || typeof pos?.y !== 'number') continue;
-    out[id] = { x: Math.max(0.02, Math.min(0.98, pos.x)), y: Math.max(0.01, Math.min(0.99, pos.y)) };
+    const clean = { x: Math.max(0.02, Math.min(0.98, pos.x)), y: Math.max(0.01, Math.min(0.99, pos.y)) };
+    if (typeof pos.scale === 'number') clean.scale = Math.max(0.4, Math.min(2.5, pos.scale));
+    if (typeof pos.scaleW === 'number') clean.scaleW = Math.max(0.5, Math.min(1.6, pos.scaleW));
+    if (typeof pos.scaleH === 'number') clean.scaleH = Math.max(0.5, Math.min(1.6, pos.scaleH));
+    if (typeof pos.color === 'string' && /^#[0-9a-f]{6}$/i.test(pos.color)) clean.color = pos.color;
+    out[id] = clean;
   }
   return out;
 }
@@ -175,6 +185,8 @@ const state = {
 
 let renderer;
 let overlayEditor;
+// Set by bind(), picked up when the overlay editor is created later.
+let onEditorSelect = null;
 let teaser = null;
 let rebuildTimer;
 let playStart = 0;
@@ -322,6 +334,53 @@ function bind() {
       alert(tr('This file is not a valid layout preset.'));
     }
   };
+
+  // Per-element colour, size and platform safe-zone controls.
+  const EL_DEFAULT_COLORS = { km: '#ffd166', sub: '#ffffff', title: '#ffffff', tripTo: '#ffffff', endCard: '#ffd166' };
+  const elSelect = $('#el-select'), elColor = $('#el-color'), elScale = $('#el-scale');
+  const elScaleW = $('#el-scalew'), elScaleH = $('#el-scaleh');
+  const isCardEl = () => elSelect.value === 'endCard';
+  const ensurePos = (id) => {
+    if (!layoutStore.current[id]) layoutStore.current[id] = { ...OVERLAY_DEFAULTS[id] };
+    return layoutStore.current[id];
+  };
+  const syncElControls = () => {
+    const pos = layoutStore.current[elSelect.value];
+    elColor.value = pos?.color || EL_DEFAULT_COLORS[elSelect.value];
+    $('#el-scale-field').classList.toggle('hidden', isCardEl());
+    $('#el-width-field').classList.toggle('hidden', !isCardEl());
+    $('#el-height-field').classList.toggle('hidden', !isCardEl());
+    elScale.value = pos?.scale ?? 1;
+    elScaleW.value = pos?.scaleW ?? 1;
+    elScaleH.value = pos?.scaleH ?? 1;
+  };
+  const applyElStyle = (key, value) => {
+    ensurePos(elSelect.value)[key] = value;
+    saveLayoutStore();
+    overlayEditor?.refresh();
+    syncElControls();
+  };
+  elSelect.addEventListener('change', () => {
+    if (overlayEditor) overlayEditor.selected = elSelect.value;
+    syncElControls();
+    overlayEditor?.refresh();
+  });
+  onEditorSelect = (id) => {
+    elSelect.value = id;
+    syncElControls();
+  };
+  if (overlayEditor) overlayEditor.onSelect = onEditorSelect;
+  elColor.addEventListener('input', () => applyElStyle('color', elColor.value));
+  elScale.addEventListener('input', () => applyElStyle('scale', Number(elScale.value)));
+  elScaleW.addEventListener('input', () => applyElStyle('scaleW', Number(elScaleW.value)));
+  elScaleH.addEventListener('input', () => applyElStyle('scaleH', Number(elScaleH.value)));
+  $('#safe-zones').addEventListener('change', (e) => {
+    if (overlayEditor) {
+      overlayEditor.safeZones = e.target.value || null;
+      overlayEditor.refresh();
+    }
+  });
+  syncElControls();
   $('#confirm-suggestions').onclick = () => {
     const [from, to] = period();
     for (const [day, plan] of state.plan) if (day >= from && day <= to && plan.conflict) state.confirmed[day] = true;
@@ -583,6 +642,7 @@ async function updateRenderer() {
   });
   if (!overlayEditor) {
     overlayEditor = new OverlayEditor($('#canvas'), renderer, () => layoutStore.current, () => draw((+$('#scrub').value / 1000) * renderer.duration), () => setPlaying(false), saveLayoutStore);
+    overlayEditor.onSelect = onEditorSelect;
     if ($('#arrange').checked) overlayEditor.enable();
   }
   const landscape = $('#format').value === 'landscape';

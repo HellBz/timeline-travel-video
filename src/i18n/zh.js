@@ -2,6 +2,12 @@
 export default {
   locale: "zh-CN",
   texts: {
+    "Element": "元素",
+    "Color": "颜色",
+    "Size": "大小",
+    "Width": "宽度",
+    "Height": "高度",
+    "Safe zones": "安全区域",
     "File": "文件",
     "Travel Timeline": "旅行时间轴",
     "Your routes. Your film.": "你的路线。你的电影。",

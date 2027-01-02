@@ -2,6 +2,12 @@
 export default {
   locale: "id-ID",
   texts: {
+    "Element": "Elemen",
+    "Color": "Warna",
+    "Size": "Ukuran",
+    "Width": "Lebar",
+    "Height": "Tinggi",
+    "Safe zones": "Zona aman",
     "File": "Berkas",
     "Travel Timeline": "Linimasa Perjalanan",
     "Your routes. Your film.": "Rute Anda. Film Anda.",

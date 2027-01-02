@@ -2,6 +2,12 @@
 export default {
   locale: "bn-BD",
   texts: {
+    "Element": "উপাদান",
+    "Color": "রং",
+    "Size": "আকার",
+    "Width": "প্রস্থ",
+    "Height": "উচ্চতা",
+    "Safe zones": "নিরাপদ অঞ্চল",
     "File": "ফাইল",
     "Travel Timeline": "ভ্রমণ টাইমলাইন",
     "Your routes. Your film.": "আপনার রুট। আপনার ফিল্ম।",

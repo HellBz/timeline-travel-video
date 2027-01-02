@@ -2,6 +2,12 @@
 export default {
   locale: "ja-JP",
   texts: {
+    "Element": "要素",
+    "Color": "色",
+    "Size": "サイズ",
+    "Width": "幅",
+    "Height": "高さ",
+    "Safe zones": "セーフゾーン",
     "File": "ファイル",
     "Travel Timeline": "旅のタイムライン",
     "Your routes. Your film.": "あなたのルート。あなたの映画。",

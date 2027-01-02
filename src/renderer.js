@@ -265,6 +265,17 @@ export class TravelRenderer {
     return [o.x * this.canvas.width, o.y * this.canvas.height];
   }
 
+  // Per-element style overrides: font scale, colour, end card width/height factors.
+  style(id) {
+    const o = this.options.overlays?.[id] || {};
+    return {
+      scale: o.scale || 1,
+      scaleW: o.scaleW || 1,
+      scaleH: o.scaleH || 1,
+      color: o.color || null,
+    };
+  }
+
   project(p) {
     const q = this.map.project([p[1], p[0]]);
     const sx = this.canvas.width / this.map.getCanvas().clientWidth;
@@ -447,29 +458,34 @@ export class TravelRenderer {
     const c = this.ctx, W = this.canvas.width, H = this.canvas.height, u = this.u;
     c.textAlign = 'center';
     const [kmX, kmY] = this.pos('km');
-    c.fillStyle = '#ffd166';
-    c.font = `750 ${118 * u}px ${this.options.textFont}`;
+    const kmStyle = this.style('km');
+    c.fillStyle = kmStyle.color || '#ffd166';
+    c.font = `750 ${118 * kmStyle.scale * u}px ${this.options.textFont}`;
     const km = kmText(state.doneKm);
     c.fillText(km, kmX, kmY);
-    this.hitBox('km', kmX, kmY, c.measureText(km).width, 118 * u);
-    c.fillStyle = '#fff';
-    c.font = `600 ${34 * u}px ${this.options.textFont}`;
+    this.hitBox('km', kmX, kmY, c.measureText(km).width, 118 * kmStyle.scale * u);
+    const subStyle = this.style('sub');
+    c.fillStyle = subStyle.color || '#fff';
+    c.font = `600 ${34 * subStyle.scale * u}px ${this.options.textFont}`;
     const sub = state.active ? `${state.active.trip.name} · ${formatDates(state.active.trip.t0, state.active.trip.t1)}` : `${this.trips.length} ${tr(this.trips.length === 1 ? 'Trip' : 'Trips')}`;
     const [subX, subY] = this.pos('sub');
     c.fillText(sub, subX, subY);
-    this.hitBox('sub', subX, subY, c.measureText(sub).width, 34 * u);
+    this.hitBox('sub', subX, subY, c.measureText(sub).width, 34 * subStyle.scale * u);
     if (this.options.title) {
+      const titleStyle = this.style('title');
       const font = this.options.titleFont;
       c.font = `${50 * u}px ${font}`;
-      const size = Math.min(50 * u, Math.floor((50 * u * (W - 120 * u)) / c.measureText(this.options.title).width));
-      c.font = `${size}px ${font}`;
+      const baseSize = Math.min(50 * u, Math.floor((50 * u * (W - 120 * u)) / c.measureText(this.options.title).width));
+      c.font = `${baseSize * titleStyle.scale}px ${font}`;
       const [titleX, titleY] = this.pos('title');
+      c.fillStyle = titleStyle.color || '#fff';
       c.fillText(this.options.title, titleX, titleY);
-      this.hitBox('title', titleX, titleY, c.measureText(this.options.title).width, size);
+      this.hitBox('title', titleX, titleY, c.measureText(this.options.title).width, baseSize * titleStyle.scale);
     }
     if (state.active) {
-      c.font = `700 ${48 * u}px ${this.options.textFont}`;
-      c.fillStyle = '#fff';
+      const toStyle = this.style('tripTo');
+      c.font = `700 ${48 * toStyle.scale * u}px ${this.options.textFont}`;
+      c.fillStyle = toStyle.color || '#fff';
       const tripTo = `${this.options.toLabel || tr('TRIP TO')} `;
       const [toX, toY] = this.pos('tripTo');
       const pair = c.measureText(tripTo).width + c.measureText(state.active.trip.name).width;
@@ -477,7 +493,7 @@ export class TravelRenderer {
       const x = toX + c.measureText(tripTo).width / 2;
       c.fillStyle = state.active.trip.color;
       c.fillText(state.active.trip.name, x, toY);
-      this.hitBox('tripTo', toX, toY, pair, 48 * u);
+      this.hitBox('tripTo', toX, toY, pair, 48 * toStyle.scale * u);
     }
     const attr = MAPS[this.provider].attribution;
     if (attr && this.options.attribution !== 'description' && t >= this.duration - this.endSeconds) {
@@ -494,15 +510,21 @@ export class TravelRenderer {
     const rowH = 92 * u;
     const w = Math.min(W - 132 * u, 1900 * u);
     const [cardX, cardY] = this.pos('endCard');
-    const x = cardX - w / 2;
-    const y = cardY;
+    const eStyle = this.style('endCard');
     // More than six trips roll like film credits; the transport summary stays pinned at the bottom.
     const scrolling = this.trips.length > 6;
     const h = (scrolling ? 650 : Math.min(650, 170 + this.trips.length * 92)) * u;
+    // The hit box lives in canvas coordinates; the card itself is drawn in scaled local space.
+    this.hitBoxes.endCard = [cardX - (w * eStyle.scaleW) / 2, cardY, w * eStyle.scaleW, h * eStyle.scaleH];
+    c.translate(cardX, cardY);
+    c.scale(eStyle.scaleW, eStyle.scaleH);
+    const x = -w / 2;
+    const y = 0;
+    const accent = eStyle.color || '#ffd166';
     c.fillStyle = 'rgba(7,12,23,.91)';
     roundRect(c, x, y, w, h, 28 * u);
     c.fill();
-    c.strokeStyle = '#ffd166';
+    c.strokeStyle = accent;
     c.lineWidth = 3 * u;
     c.stroke();
     const drawRow = (trip, yy) => {
@@ -516,11 +538,10 @@ export class TravelRenderer {
       c.font = `450 ${24 * u}px ${this.options.textFont}`;
       c.fillText(formatDates(trip.t0, trip.t1), x + 76 * u, yy + 31 * u);
       c.textAlign = 'right';
-      c.fillStyle = '#ffd166';
+      c.fillStyle = accent;
       c.font = `700 ${38 * u}px ${this.options.textFont}`;
       c.fillText(kmText(trip.km), x + w - 36 * u, yy + 7 * u);
     };
-    this.hitBoxes.endCard = [x, y, w, h];
     if (scrolling) {
       const footerH = (this.options.modes ? 78 : 30) * u;
       const winTop = y + 20 * u;
@@ -538,17 +559,17 @@ export class TravelRenderer {
       this.trips.forEach((trip, i) => drawRow(trip, firstRow + i * rowH - off));
       c.restore();
       if (this.options.modes) {
-        c.strokeStyle = 'rgba(255,209,102,.35)';
+        c.strokeStyle = accent === '#ffd166' ? 'rgba(255,209,102,.35)' : accent;
         c.lineWidth = 1.5 * u;
         c.beginPath();
         c.moveTo(x + 30 * u, winBottom + 8 * u);
         c.lineTo(x + w - 30 * u, winBottom + 8 * u);
         c.stroke();
-        this.drawModeSummary(cardX, winBottom + 52 * u, u);
+        this.drawModeSummary(0, winBottom + 52 * u, u);
       }
     } else {
       this.trips.forEach((trip, i) => drawRow(trip, y + 75 * u + i * rowH));
-      if (this.options.modes && this.trips.length <= 4) this.drawModeSummary(cardX, y + (135 + this.trips.length * 92) * u, u);
+      if (this.options.modes && this.trips.length <= 4) this.drawModeSummary(0, y + (135 + this.trips.length * 92) * u, u);
     }
     c.restore();
   }

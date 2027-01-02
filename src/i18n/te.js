@@ -2,6 +2,12 @@
 export default {
   locale: "te-IN",
   texts: {
+    "Element": "మూలకం",
+    "Color": "రంగు",
+    "Size": "పరిమాణం",
+    "Width": "వెడల్పు",
+    "Height": "ఎత్తు",
+    "Safe zones": "సురక్షిత మండలాలు",
     "File": "ఫైల్",
     "Travel Timeline": "ప్రయాణ టైమ్‌లైన్",
     "Your routes. Your film.": "మీ మార్గాలు. మీ సినిమా.",

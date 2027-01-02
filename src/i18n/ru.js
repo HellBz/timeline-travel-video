@@ -2,6 +2,12 @@
 export default {
   locale: "ru-RU",
   texts: {
+    "Element": "Элемент",
+    "Color": "Цвет",
+    "Size": "Размер",
+    "Width": "Ширина",
+    "Height": "Высота",
+    "Safe zones": "Безопасные зоны",
     "File": "Файл",
     "Travel Timeline": "Хронология путешествий",
     "Your routes. Your film.": "Ваши маршруты. Ваш фильм.",
