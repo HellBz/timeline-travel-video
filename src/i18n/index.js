@@ -2,10 +2,13 @@
 // To add a language, copy de.js, translate the values and register the file here.
 import de from './de.js';
 import en from './en.js';
+import es from './es.js';
+import fr from './fr.js';
+import pt from './pt.js';
 
-const FILES = { de, en };
+const FILES = { de, en, es, fr, pt };
 
-export const LANGUAGES = { de: 'Deutsch', en: 'English' };
+export const LANGUAGES = { en: 'English', de: 'Deutsch', es: 'Español', fr: 'Français', pt: 'Português' };
 
 export function pickLanguage(saved, preferred = []) {
   if (LANGUAGES[saved]) return saved;

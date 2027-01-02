@@ -59,8 +59,10 @@ test('separates an overnight excursion from an intermediate base', () => {
 
 test('uses the browser language and falls back to English', () => {
   assert.equal(pickLanguage(null, ['de-AT', 'en']), 'de');
-  assert.equal(pickLanguage(null, ['fr-FR', 'de']), 'de');
-  assert.equal(pickLanguage(null, ['fr-FR']), 'en');
+  assert.equal(pickLanguage(null, ['it-IT', 'de']), 'de');
+  assert.equal(pickLanguage(null, ['it-IT']), 'en');
+  assert.equal(pickLanguage(null, ['fr-FR']), 'fr');
+  assert.equal(pickLanguage(null, ['es-MX']), 'es');
   assert.equal(pickLanguage('de', ['en-US']), 'de');
 });
 
