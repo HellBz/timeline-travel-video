@@ -12,9 +12,15 @@ const NAMES = {
 // areas covered by the platform's own interface where text should not go.
 // Sources: Meta/TikTok/Google ad safe zone specs, right rails widened for organic posts.
 const SAFE_ZONES = {
-  instagram: [[0, 0, 1080, 269], [0, 1248, 1080, 672], [0, 0, 65, 1920], [918, 0, 162, 1920]],
-  tiktok: [[0, 0, 1080, 240], [0, 1260, 1080, 660], [0, 0, 120, 1920], [900, 840, 180, 1080]],
-  youtube: [[0, 0, 1080, 288], [0, 1248, 1080, 672], [0, 0, 48, 1920], [888, 0, 192, 1920]],
+  // Organic-post measurements (2024/25, third-party measured, with modest buffer).
+  // Ad specs are bigger, but organic posts have no CTA button or Sponsored label.
+  instagram: [[0, 0, 1080, 220], [0, 1440, 1080, 480], [0, 0, 60, 1920], [900, 800, 180, 1120]],
+  facebook: [[0, 0, 1080, 220], [0, 1440, 1080, 480], [0, 0, 60, 1920], [900, 800, 180, 1120]],
+  tiktok: [[0, 0, 1080, 240], [0, 1430, 1080, 490], [0, 0, 70, 1920], [910, 820, 170, 1100]],
+  youtube: [[0, 0, 1080, 220], [0, 1430, 1080, 490], [0, 0, 50, 1920], [905, 900, 175, 1020]],
+  snapchat: [[0, 0, 1080, 200], [0, 1420, 1080, 500], [0, 0, 65, 1920], [915, 1056, 165, 864]],
+  pinterest: [[0, 0, 1080, 270], [0, 1130, 1080, 790], [0, 0, 65, 1920], [885, 0, 195, 1920]],
+  linkedin: [[0, 0, 1080, 260], [0, 1360, 1080, 560], [0, 0, 112, 1920], [870, 0, 210, 1920]],
 };
 
 export class OverlayEditor {
