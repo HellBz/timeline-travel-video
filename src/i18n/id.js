@@ -2,6 +2,7 @@
 export default {
   locale: "id-ID",
   texts: {
+  'Cancel': 'Batal',
     "Element": "Elemen",
     "Color": "Warna",
     "Size": "Ukuran",

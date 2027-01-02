@@ -2,6 +2,7 @@
 export default {
   locale: "ja-JP",
   texts: {
+  'Cancel': 'キャンセル',
     "Element": "要素",
     "Color": "色",
     "Size": "サイズ",

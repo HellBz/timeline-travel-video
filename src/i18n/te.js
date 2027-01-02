@@ -2,6 +2,7 @@
 export default {
   locale: "te-IN",
   texts: {
+  'Cancel': 'రద్దు చేయండి',
     "Element": "మూలకం",
     "Color": "రంగు",
     "Size": "పరిమాణం",

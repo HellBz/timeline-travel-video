@@ -2,6 +2,7 @@
 export default {
   locale: "fr-FR",
   texts: {
+  'Cancel': 'Annuler',
     "Element": "Élément",
     "Color": "Couleur",
     "Size": "Taille",

@@ -2,6 +2,7 @@
 export default {
   locale: "ru-RU",
   texts: {
+  'Cancel': 'Отмена',
     "Element": "Элемент",
     "Color": "Цвет",
     "Size": "Размер",

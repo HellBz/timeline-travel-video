@@ -4,7 +4,7 @@ import { demoTimeline } from './demo.js';
 import { dayOf, hav, mergeFiles, parseTimeline, planDays } from './core.js';
 import { buildTrips, cityNamer, detectTrips, suggestHome } from './trips.js';
 import { FONTS, MAPS, OVERLAY_DEFAULTS, TravelRenderer } from './renderer.js';
-import { exportMp4 } from './exporter.js';
+import { exportMp4, ExportCancelled } from './exporter.js';
 import { LANGUAGES, collect, language, locale, pickLanguage, setLanguage, tr } from './i18n/index.js';
 import { OverlayEditor } from './overlay-edit.js';
 
@@ -734,7 +734,15 @@ async function download() {
   for (let el = bar; el !== document.body; el = el.parentElement) {
     locked.push(...[...el.parentElement.children].filter((other) => other !== el));
   }
-  const lock = (on) => { button.disabled = on; for (const el of locked) el.inert = on; };
+  const lock = (on) => { for (const el of locked) el.inert = on; };
+  let cancel = false;
+  const originalLabel = button.textContent;
+  // The export button becomes the cancel button while it runs.
+  button.textContent = tr('Cancel');
+  button.onclick = () => { cancel = true; };
+  // Guard against losing a long export to an accidental tab close.
+  const guard = (e) => { e.preventDefault(); e.returnValue = ''; };
+  window.addEventListener('beforeunload', guard);
   lock(true);
   bar.classList.remove('hidden');
   try {
@@ -744,15 +752,30 @@ async function download() {
       bar.querySelector('i').style.width = `${p * 100}%`;
       bar.setAttribute('aria-valuenow', Math.round(p * 100));
       bar.querySelector('span').textContent = `${tr('Creating video …')} ${Math.round(p * 100)} %`;
-    });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${tr('Travel Timeline').replace(' ', '-')}-${period()[0].slice(0, 4)}.mp4`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    }, () => cancel);
+    const name = `${tr('Travel Timeline').replace(' ', '-')}-${period()[0].slice(0, 4)}.mp4`;
+    const file = new File([blob], name, { type: 'video/mp4' });
+    // On phones the share sheet is the reliable path (Save Video / Files);
+    // anchor downloads are unreliable or missing there.
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file] });
+      } catch (shareError) {
+        if (shareError.name !== 'AbortError') throw shareError;
+      }
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    }
   } catch (error) {
-    alert(error.message);
+    if (!(error instanceof ExportCancelled)) alert(error.message);
   } finally {
+    window.removeEventListener('beforeunload', guard);
+    button.textContent = originalLabel;
+    button.onclick = download;
     lock(false);
     setTimeout(() => bar.classList.add('hidden'), 1500);
   }

@@ -2,6 +2,7 @@
 export default {
   locale: "hi-IN",
   texts: {
+  'Cancel': 'रद्द करें',
     "Element": "तत्व",
     "Color": "रंग",
     "Size": "आकार",

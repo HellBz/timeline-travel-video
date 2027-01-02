@@ -2,6 +2,7 @@
 export default {
   locale: "zh-CN",
   texts: {
+  'Cancel': '取消',
     "Element": "元素",
     "Color": "颜色",
     "Size": "大小",

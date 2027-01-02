@@ -2,6 +2,7 @@
 export default {
   locale: "bn-BD",
   texts: {
+  'Cancel': 'আাতিল করুন',
     "Element": "উপাদান",
     "Color": "রং",
     "Size": "আকার",
