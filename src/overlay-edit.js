@@ -9,16 +9,19 @@ const NAMES = {
 };
 
 export class OverlayEditor {
-  // redraw: async () => void re-renders the current frame; positions: () => the shared edits object.
-  constructor(canvas, renderer, positions, redraw, pause) {
+  // redraw: async () => void re-renders the current frame; positions: () => the shared positions object.
+  // pause: called when a drag starts; persist: called when a position change is finished.
+  constructor(canvas, renderer, positions, redraw, pause, persist) {
     this.canvas = canvas;
     this.renderer = renderer;
     this.positions = positions;
     this.redraw = redraw;
     this.pause = pause;
+    this.persist = persist;
     this.active = false;
     this.dragging = null;
     this.selected = null;
+    this.grabOffset = [0, 0];
     this.guides = [];
     this.rendering = false;
     this.queued = false;
@@ -83,12 +86,17 @@ export class OverlayEditor {
 
   hit(x, y) {
     const all = this.boxes();
+    const pad = 8 * this.renderer.u;
     // Smaller boxes first so overlapping elements stay grabbable.
     const ids = Object.keys(all).filter((id) => all[id]).sort((a, b) => all[a][2] * all[a][3] - all[b][2] * all[b][3]);
     return ids.find((id) => {
       const [bx, by, w, h] = all[id];
-      return x >= bx && x <= bx + w && y >= by && y <= by + h;
+      return x >= bx - pad && x <= bx + w + pad && y >= by - pad && y <= by + h + pad;
     });
+  }
+
+  anchor(id) {
+    return this.positions()[id] || OVERLAY_DEFAULTS[id];
   }
 
   onDown(e) {
@@ -101,6 +109,9 @@ export class OverlayEditor {
     this.canvas.setPointerCapture(e.pointerId);
     this.dragging = id;
     this.selected = id;
+    // Remember where inside the element the grab happened, so it does not jump.
+    const a = this.anchor(id);
+    this.grabOffset = [x - a.x * this.canvas.width, y - a.y * this.canvas.height];
     this.canvas.style.cursor = 'grabbing';
   }
 
@@ -114,12 +125,32 @@ export class OverlayEditor {
     e.preventDefault();
     const [x, y2] = this.toCanvas(e);
     const W = this.canvas.width, H = this.canvas.height;
-    let fx = x / W, fy = y2 / H;
-    // Snap to centre and thirds, threshold ~14 canvas px.
+    let fx = (x - this.grabOffset[0]) / W, fy = (y2 - this.grabOffset[1]) / H;
     this.guides = [];
-    for (const g of [0.5, 1 / 3, 2 / 3]) {
-      if (Math.abs(fx - g) < 14 / W) { fx = g; this.guides.push(['v', g]); }
-      if (Math.abs(fy - g) < 14 / H) { fy = g; this.guides.push(['h', g]); }
+    // Element-to-element alignment wins over the canvas guides: snap the anchor
+    // to the anchor lines of every other element, visible or ghosted.
+    let snapX = null, snapY = null, fromX = null, fromY = null;
+    for (const id of Object.keys(OVERLAY_DEFAULTS)) {
+      if (id === this.dragging) continue;
+      const o = this.anchor(id);
+      if (snapX === null && Math.abs(fx - o.x) < 16 / W) { snapX = o.x; fromX = id; }
+      if (snapY === null && Math.abs(fy - o.y) < 16 / H) { snapY = o.y; fromY = id; }
+    }
+    if (snapX !== null) {
+      fx = snapX;
+      this.guides.push({ dir: 'v', pos: snapX, kind: 'el', other: fromX });
+    } else {
+      for (const g of [0.5, 1 / 3, 2 / 3]) {
+        if (Math.abs(fx - g) < 14 / W) { fx = g; this.guides.push({ dir: 'v', pos: g, kind: 'canvas' }); break; }
+      }
+    }
+    if (snapY !== null) {
+      fy = snapY;
+      this.guides.push({ dir: 'h', pos: snapY, kind: 'el', other: fromY });
+    } else {
+      for (const g of [0.5, 1 / 3, 2 / 3]) {
+        if (Math.abs(fy - g) < 14 / H) { fy = g; this.guides.push({ dir: 'h', pos: g, kind: 'canvas' }); break; }
+      }
     }
     fx = Math.max(0.02, Math.min(0.98, fx));
     fy = Math.max(0.01, Math.min(0.99, fy));
@@ -132,6 +163,7 @@ export class OverlayEditor {
       this.dragging = null;
       this.guides = [];
       this.canvas.style.cursor = '';
+      this.persist?.();
       this.refresh();
     }
   }
@@ -143,11 +175,12 @@ export class OverlayEditor {
     if (!dirs[e.key]) return;
     e.preventDefault();
     const W = this.canvas.width, H = this.canvas.height;
-    const cur = this.positions()[this.selected] || { ...OVERLAY_DEFAULTS[this.selected] };
+    const cur = { ...this.anchor(this.selected) };
     this.positions()[this.selected] = {
       x: Math.max(0.02, Math.min(0.98, cur.x + (dirs[e.key][0] * this.renderer.u) / W)),
       y: Math.max(0.01, Math.min(0.99, cur.y + (dirs[e.key][1] * this.renderer.u) / H)),
     };
+    this.persist?.();
     this.refresh();
   }
 
@@ -168,10 +201,11 @@ export class OverlayEditor {
     for (const [id, box] of Object.entries(all)) {
       if (!box) continue;
       const visible = !!this.renderer.hitBoxes?.[id];
+      const isSnapSource = this.guides.some((g) => g.other === id);
       c.save();
-      c.setLineDash([8 * u, 6 * u]);
+      c.setLineDash(isSnapSource ? [] : [8 * u, 6 * u]);
       c.lineWidth = 2.5 * u;
-      c.strokeStyle = id === this.selected ? '#ffd166' : visible ? 'rgba(255,255,255,.75)' : 'rgba(255,255,255,.4)';
+      c.strokeStyle = id === this.selected ? '#ffd166' : isSnapSource ? '#ff5d8f' : visible ? 'rgba(255,255,255,.75)' : 'rgba(255,255,255,.4)';
       c.strokeRect(box[0], box[1], box[2], box[3]);
       c.setLineDash([]);
       const label = tr(NAMES[id]);
@@ -187,12 +221,23 @@ export class OverlayEditor {
       c.fillText(label, box[0] + 9 * u, box[1] - 17 * u);
       c.restore();
     }
-    for (const [dir, g] of this.guides) {
-      c.strokeStyle = '#ff5d8f';
+    for (const g of this.guides) {
+      // Canvas guides span the whole frame; element guides only span the two boxes involved.
+      c.strokeStyle = g.kind === 'el' ? '#ffd166' : '#ff5d8f';
       c.lineWidth = 2 * u;
       c.setLineDash([4 * u, 6 * u]);
+      let from = 0, to = g.dir === 'v' ? H : W;
+      if (g.kind === 'el') {
+        const mine = all[this.dragging], other = all[g.other];
+        if (mine && other) {
+          const m1 = g.dir === 'v' ? mine[1] : mine[0], m2 = g.dir === 'v' ? mine[1] + mine[3] : mine[0] + mine[2];
+          const o1 = g.dir === 'v' ? other[1] : other[0], o2 = g.dir === 'v' ? other[1] + other[3] : other[0] + other[2];
+          from = Math.max(0, Math.min(m1, o1) - 20 * u);
+          to = Math.min(g.dir === 'v' ? H : W, Math.max(m2, o2) + 20 * u);
+        }
+      }
       c.beginPath();
-      if (dir === 'v') { c.moveTo(g * W, 0); c.lineTo(g * W, H); } else { c.moveTo(0, g * H); c.lineTo(W, g * H); }
+      if (g.dir === 'v') { c.moveTo(g.pos * W, from); c.lineTo(g.pos * W, to); } else { c.moveTo(from, g.pos * H); c.lineTo(to, g.pos * H); }
       c.stroke();
     }
     c.restore();

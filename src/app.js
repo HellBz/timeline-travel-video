@@ -7,6 +7,7 @@ import { FONTS, MAPS, TravelRenderer } from './renderer.js';
 import { exportMp4 } from './exporter.js';
 import { LANGUAGES, collect, language, locale, pickLanguage, setLanguage, tr } from './i18n/index.js';
 import { OverlayEditor } from './overlay-edit.js';
+import { OVERLAY_DEFAULTS } from './renderer.js';
 
 const app = document.querySelector('#app');
 app.innerHTML = `
@@ -26,6 +27,7 @@ app.innerHTML = `
           <div id="map"></div><canvas id="canvas" width="1080" height="1920"></canvas>
           <div id="loading">Loading preview …</div>
           <button id="play" aria-label="Play preview">▶</button>
+          <button id="edit-overlays" type="button">✎ Move texts</button>
         </div>
         <small>Example with invented trips</small>
         <small id="teaser-attribution"></small>
@@ -99,6 +101,20 @@ app.innerHTML = `
           <label class="check"><input type="checkbox" id="arrange"><span>Arrange text elements freely</span></label>
           <p class="hint hidden" id="arrange-hint">Drag the dashed boxes in the preview. Arrow keys nudge the selected element, Shift for bigger steps.</p>
           <button type="button" class="ghost hidden" id="arrange-reset">Reset positions</button>
+          <div id="arrange-tools" class="hidden">
+            <div class="field"><span>Layout presets</span><select id="preset-select"><option value="">—</option></select></div>
+            <div class="row preset-actions">
+              <button type="button" class="soft" id="preset-save">Save</button>
+              <button type="button" class="ghost" id="preset-export">Export</button>
+              <button type="button" class="ghost" id="preset-import">Import</button>
+              <button type="button" class="ghost" id="preset-delete">Delete</button>
+            </div>
+            <div class="row hidden" id="preset-save-row">
+              <input id="preset-name" maxlength="40" placeholder="Name for this layout">
+              <button type="button" class="soft" id="preset-save-confirm">Save</button>
+            </div>
+            <input type="file" id="preset-file" accept=".json,application/json" hidden>
+          </div>
         </div>
       </aside>
       <section class="preview-column">
@@ -115,9 +131,45 @@ app.innerHTML = `
   </main>`;
 
 const $ = (s) => document.querySelector(s);
+
+// Versioned layout store: positions survive sessions and project resets,
+// presets are named layouts the user saves in the browser.
+function cleanPositions(src) {
+  const out = {};
+  for (const [id, pos] of Object.entries(src || {})) {
+    if (!(id in OVERLAY_DEFAULTS)) continue;
+    if (typeof pos?.x !== 'number' || typeof pos?.y !== 'number') continue;
+    out[id] = { x: Math.max(0.02, Math.min(0.98, pos.x)), y: Math.max(0.01, Math.min(0.99, pos.y)) };
+  }
+  return out;
+}
+
+function loadStore() {
+  const fallback = { version: 1, current: {}, presets: {} };
+  try {
+    const data = JSON.parse(localStorage.getItem('ttv-overlays'));
+    if (!data || typeof data !== 'object') return fallback;
+    const presets = {};
+    for (const [name, preset] of Object.entries(data.presets || {})) {
+      const overlays = cleanPositions(preset?.overlays);
+      if (Object.keys(overlays).length) presets[name] = { version: 1, format: preset.format || 'portrait', overlays };
+    }
+    return { version: 1, current: cleanPositions(data.current), presets };
+  } catch {
+    return fallback;
+  }
+}
+
+const layoutStore = loadStore();
+const saveLayoutStore = () => localStorage.setItem('ttv-overlays', JSON.stringify(layoutStore));
+// Replaces the layout contents in place: renderer and editor hold this object by reference.
+function applyPositions(src) {
+  for (const key of Object.keys(layoutStore.current)) delete layoutStore.current[key];
+  Object.assign(layoutStore.current, src);
+}
 const state = {
   files: [], plan: new Map(), choice: {}, confirmed: {}, places: [], namer: null,
-  home: null, homeRadius: 1.5, homeName: '', chunks: [], edits: { own: {}, hidden: {}, name: {}, color: {}, mode: {}, join: {}, labels: {}, placeName: {}, placeHidden: {}, overlays: {} },
+  home: null, homeRadius: 1.5, homeName: '', chunks: [], edits: { own: {}, hidden: {}, name: {}, color: {}, mode: {}, join: {}, labels: {}, placeName: {}, placeHidden: {} },
   trips: [], title: null, map: 'satellite', playing: false, customDates: false, openPlaces: {}, demo: false,
 };
 
@@ -174,19 +226,101 @@ function bind() {
   $('#home').addEventListener('change', chooseHome);
   $('#title').addEventListener('input', () => { state.title = $('#title').value.trim(); });
   for (const id of ['title', 'to-label', 'font', 'font-all', 'format', 'marker', 'camera', 'zoom', 'duration', 'labels', 'attribution', 'privacy', 'mode-summary']) $('#' + id).addEventListener('input', scheduleRender);
-  $('#arrange').onchange = () => {
+  const syncArrange = () => {
     const on = $('#arrange').checked;
-    setPlaying(false);
     $('#arrange-hint').classList.toggle('hidden', !on);
     $('#arrange-reset').classList.toggle('hidden', !on);
+    $('#arrange-tools').classList.toggle('hidden', !on);
+    $('#edit-overlays').classList.toggle('active', on);
     if (overlayEditor) {
       if (on) overlayEditor.enable();
       else overlayEditor.disable();
     }
   };
+  $('#arrange').onchange = () => { setPlaying(false); syncArrange(); };
+  $('#edit-overlays').onclick = () => {
+    $('#arrange').checked = !$('#arrange').checked;
+    setPlaying(false);
+    syncArrange();
+  };
   $('#arrange-reset').onclick = () => {
-    for (const key of Object.keys(state.edits.overlays)) delete state.edits.overlays[key];
+    applyPositions({});
+    $('#preset-select').value = '';
+    saveLayoutStore();
     scheduleRender();
+  };
+
+  // Layout presets: save, apply, delete, export and import named layouts.
+  const presetSelect = $('#preset-select');
+  const renderPresetSelect = () => {
+    const current = presetSelect.value;
+    presetSelect.innerHTML = '<option value="">—</option>' + Object.keys(layoutStore.presets).sort()
+      .map((name) => `<option value="${esc(name)}"${name === current ? ' selected' : ''}>${esc(name)}</option>`).join('');
+  };
+  renderPresetSelect();
+  presetSelect.onchange = () => {
+    const preset = layoutStore.presets[presetSelect.value];
+    if (!preset) return;
+    applyPositions(preset.overlays);
+    saveLayoutStore();
+    scheduleRender();
+  };
+  $('#preset-save').onclick = () => {
+    $('#preset-save-row').classList.toggle('hidden');
+    $('#preset-name').value = presetSelect.value;
+    $('#preset-name').focus();
+  };
+  const savePreset = () => {
+    const name = $('#preset-name').value.trim();
+    if (!name || !Object.keys(layoutStore.current).length) return;
+    layoutStore.presets[name] = { version: 1, format: $('#format').value, overlays: { ...layoutStore.current } };
+    saveLayoutStore();
+    renderPresetSelect();
+    presetSelect.value = name;
+    $('#preset-save-row').classList.add('hidden');
+  };
+  $('#preset-save-confirm').onclick = savePreset;
+  $('#preset-name').onkeydown = (e) => { if (e.key === 'Enter') savePreset(); };
+  $('#preset-delete').onclick = () => {
+    const name = presetSelect.value;
+    if (!name || !layoutStore.presets[name]) return;
+    if (!confirm(`${tr('Really delete this preset?')} ${name}`)) return;
+    delete layoutStore.presets[name];
+    saveLayoutStore();
+    renderPresetSelect();
+  };
+  $('#preset-export').onclick = () => {
+    const data = {
+      type: 'travel-timeline-layout', version: 1, format: $('#format').value,
+      name: presetSelect.value || '', overlays: { ...layoutStore.current },
+    };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
+    a.download = 'travel-timeline-layout.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  };
+  $('#preset-import').onclick = () => $('#preset-file').click();
+  $('#preset-file').onchange = async () => {
+    const file = $('#preset-file').files[0];
+    $('#preset-file').value = '';
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      const overlays = cleanPositions(data.overlays || data.current || data);
+      if (!Object.keys(overlays).length) throw new Error('empty');
+      applyPositions(overlays);
+      const name = (data.name || file.name.replace(/\.json$/i, '')).trim();
+      if (name) {
+        layoutStore.presets[name] = { version: 1, format: data.format || 'portrait', overlays: { ...overlays } };
+        renderPresetSelect();
+        presetSelect.value = name;
+      }
+      saveLayoutStore();
+      scheduleRender();
+    } catch {
+      alert(tr('This file is not a valid layout preset.'));
+    }
   };
   $('#confirm-suggestions').onclick = () => {
     const [from, to] = period();
@@ -445,10 +579,10 @@ async function updateRenderer() {
     zoom: +$('#zoom').value * camera, duration: $('#duration').value,
     privacy: $('#privacy').checked, modes: $('#mode-summary').checked,
     labels: $('#labels').value, attribution: $('#attribution').value,
-    overlays: state.edits.overlays,
+    overlays: layoutStore.current,
   });
   if (!overlayEditor) {
-    overlayEditor = new OverlayEditor($('#canvas'), renderer, () => state.edits.overlays, () => draw((+$('#scrub').value / 1000) * renderer.duration), () => setPlaying(false));
+    overlayEditor = new OverlayEditor($('#canvas'), renderer, () => layoutStore.current, () => draw((+$('#scrub').value / 1000) * renderer.duration), () => setPlaying(false), saveLayoutStore);
     if ($('#arrange').checked) overlayEditor.enable();
   }
   const landscape = $('#format').value === 'landscape';
