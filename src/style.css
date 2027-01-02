@@ -57,7 +57,14 @@
 .brand-github{margin-left:4px;align-self:center}
 .brand-side{display:flex;align-items:center;gap:6px}
 
-#safezone-dock{position:absolute;right:10px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:8px;z-index:6}
+.stage{position:relative;width:fit-content}
+#safezone-dock{position:absolute;left:calc(100% + 12px);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:8px;z-index:6}
+.dock-group{display:flex;flex-direction:column;gap:8px;padding-bottom:10px;margin-bottom:2px;border-bottom:1px solid rgba(255,255,255,.18)}
+@media(max-width:640px){
+.stage{display:flex;flex-direction:column;align-items:center}
+#safezone-dock{position:static;transform:none;flex-direction:row;flex-wrap:wrap;justify-content:center;margin-top:10px}
+.dock-group{flex-direction:row;padding-bottom:0;margin-bottom:0;border-bottom:0;padding-right:10px;margin-right:2px;border-right:1px solid rgba(255,255,255,.18)}
+}
 .sz-btn{width:36px;height:36px;border-radius:9px;border:1px solid rgba(255,255,255,.28);background:rgba(10,16,28,.72);color:rgba(255,255,255,.62);padding:7px;transition:.15s;backdrop-filter:blur(3px)}
 .sz-btn svg{width:100%;height:100%;fill:currentColor;display:block}
 .sz-btn:hover{color:#fff;border-color:rgba(255,255,255,.55)}
@@ -68,3 +75,5 @@
 .drop:focus-within{border-color:var(--gold);background:#102235}
 .switch:focus-within i{outline:2px solid var(--gold);outline-offset:2px}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+#arrange-tools{width:min(100%,620px);margin-top:14px;border-top:1px solid var(--line);padding-top:14px}

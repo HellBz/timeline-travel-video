@@ -2,6 +2,8 @@
 export default {
   locale: "id-ID",
   texts: {
+  'Redo': 'Ulangi',
+  'Undo': 'Urungkan',
   'Cancel': 'Batal',
     "Element": "Elemen",
     "Color": "Warna",

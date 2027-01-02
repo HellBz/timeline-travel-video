@@ -2,6 +2,8 @@
 export default {
   locale: "fr-FR",
   texts: {
+  'Redo': 'Rétablir',
+  'Undo': 'Annuler',
   'Cancel': 'Annuler',
     "Element": "Élément",
     "Color": "Couleur",

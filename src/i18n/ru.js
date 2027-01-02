@@ -2,6 +2,8 @@
 export default {
   locale: "ru-RU",
   texts: {
+  'Redo': 'Повторить',
+  'Undo': 'Отменить',
   'Cancel': 'Отмена',
     "Element": "Элемент",
     "Color": "Цвет",

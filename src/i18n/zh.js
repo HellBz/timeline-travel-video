@@ -2,6 +2,8 @@
 export default {
   locale: "zh-CN",
   texts: {
+  'Redo': '重做',
+  'Undo': '撤销',
   'Cancel': '取消',
     "Element": "元素",
     "Color": "颜色",

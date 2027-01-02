@@ -5,6 +5,7 @@ import { dayOf, hav, mergeFiles, parseTimeline, planDays } from './core.js';
 import { buildTrips, cityNamer, detectTrips, suggestHome } from './trips.js';
 import { FONTS, MAPS, OVERLAY_DEFAULTS, TravelRenderer } from './renderer.js';
 import { exportMp4, ExportCancelled } from './exporter.js';
+import { clearProject, loadProject, saveProject } from './persist.js';
 import { LANGUAGES, collect, language, locale, pickLanguage, setLanguage, tr } from './i18n/index.js';
 import { OverlayEditor } from './overlay-edit.js';
 
@@ -27,15 +28,7 @@ app.innerHTML = `
           <div id="loading">Loading preview …</div>
           <button id="play" aria-label="Play preview">▶</button>
           <button id="edit-overlays" type="button" aria-pressed="false">✎ Move texts</button>
-          <div id="safezone-dock" class="hidden">
-            <button type="button" aria-pressed="false" class="sz-btn" data-zone="instagram" title="Instagram Reels safe zones"><svg viewBox="0 0 24 24"><path d="M12 2.2c3.2 0 3.6 0 4.8.1 1.2.1 1.8.2 2.2.4.6.2 1 .5 1.4.9.4.4.7.8.9 1.4.2.4.4 1 .4 2.2.1 1.2.1 1.6.1 4.8s0 3.6-.1 4.8c-.1 1.2-.2 1.8-.4 2.2-.2.6-.5 1-.9 1.4-.4.4-.8.7-1.4.9-.4.2-1 .4-2.2.4-1.2.1-1.6.1-4.8.1s-3.6 0-4.8-.1c-1.2-.1-1.8-.2-2.2-.4-.6-.2-1-.5-1.4-.9-.4-.4-.7-.8-.9-1.4-.2-.4-.4-1-.4-2.2-.1-1.2-.1-1.6-.1-4.8s0-3.6.1-4.8c.1-1.2.2-1.8.4-2.2.2-.6.5-1 .9-1.4.4-.4.8-.7 1.4-.9.4-.2 1-.4 2.2-.4 1.2-.1 1.6-.1 4.8-.1M12 0C8.7 0 8.3 0 7.1.1 5.8.2 5 .4 4.4.7c-.6.2-1.1.5-1.6 1-.5.5-.8 1-1 1.6-.3.6-.5 1.4-.6 2.7C0 8.3 0 8.7 0 12s0 3.7.1 5.1c.1 1.3.3 2.1.6 2.7.2.6.5 1.1 1 1.6.5.5 1 .8 1.6 1 .6.3 1.4.5 2.7.6 1.4.1 1.8.1 5.1.1s3.7 0 5.1-.1c1.3-.1 2.1-.3 2.7-.6.6-.2 1.1-.5 1.6-1 .5-.5.8-1 1-1.6.3-.6.5-1.4.6-2.7.1-1.4.1-1.8.1-5.1s0-3.7-.1-5.1c-.1-1.3-.3-2.1-.6-2.7-.2-.6-.5-1.1-1-1.6-.5-.5-1-.8-1.6-1-.6-.3-1.4-.5-2.7-.6C15.7 0 15.3 0 12 0zm0 5.8a6.2 6.2 0 100 12.4 6.2 6.2 0 000-12.4zM12 16a4 4 0 110-8 4 4 0 010 8zm6.4-11.8a1.4 1.4 0 100 2.9 1.4 1.4 0 000-2.9z"/></svg></button>
-            <button type="button" aria-pressed="false" class="sz-btn" data-zone="tiktok" title="TikTok safe zones"><svg viewBox="0 0 24 24"><path d="M19.6 6.7a5.1 5.1 0 01-3.5-4.4V1.6h-3.4v13.7a2.9 2.9 0 11-2.9-2.9c.3 0 .6 0 .9.1V8.9a6.3 6.3 0 00-.9-.1 6.4 6.4 0 106.4 6.4V8.6a8.4 8.4 0 004.9 1.5V6.8a5 5 0 01-1.5-.1z"/></svg></button>
-            <button type="button" aria-pressed="false" class="sz-btn" data-zone="youtube" title="YouTube Shorts safe zones"><svg viewBox="0 0 24 24"><path d="M23 7.2s-.2-1.6-.9-2.3c-.9-.9-1.9-.9-2.4-1C16.6 3.6 12 3.6 12 3.6s-4.6 0-7.7.3c-.5.1-1.5.1-2.4 1-.7.7-.9 2.3-.9 2.3S.8 9.1.8 11v1.8c0 1.9.2 3.8.2 3.8s.2 1.6.9 2.3c.9.9 2 .9 2.5 1 1.8.2 7.6.3 7.6.3s4.6 0 7.7-.3c.5-.1 1.5-.1 2.4-1 .7-.7.9-2.3.9-2.3s.2-1.9.2-3.8V11c0-1.9-.2-3.8-.2-3.8zM9.7 15.1V8.4l6.2 3.4-6.2 3.3z"/></svg></button>
-            <button type="button" aria-pressed="false" class="sz-btn" data-zone="facebook" title="Facebook Reels safe zones"><svg viewBox="0 0 24 24"><path d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.09 10.13 24v-8.44H7.08v-3.49h3.04V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.32l-.53 3.49h-2.8V24C19.62 23.1 24 18.1 24 12.07z"/></svg></button>
-            <button type="button" aria-pressed="false" class="sz-btn" data-zone="snapchat" title="Snapchat Spotlight safe zones"><svg viewBox="0 0 24 24"><path d="M12.206.793c.99 0 4.347.276 5.93 3.821.529 1.193.403 3.219.299 4.847l-.003.06c-.012.18-.022.345-.03.51.075.045.203.09.401.09.3-.016.659-.12 1.033-.301.165-.088.344-.104.464-.104.182 0 .272.074.331.15.06.075.104.163.104.266 0 .137-.067.297-.226.45-.317.304-.927.627-1.756.884-.401.123-1.004.287-1.48.452-.146.764-.583 2.191 1.674 3.899.656.496 1.85 1.145 3.316 1.377.36.057.669.211.867.412.164.168.262.385.262.616 0 .602-.45 1.156-1.367 1.484-.795.285-1.53.437-2.272.553-.157.371-.29.823-.326 1.198-.045.465-.012.96.074 1.35.029.135-.166.457-.78.457-.36 0-.88-.135-1.555-.3-.809-.196-1.71-.416-2.809-.416-.5 0-1.036.062-1.572.237-.314.104-.956.433-2.06.433-.978 0-1.645-.328-2.016-.433-.596-.194-1.132-.237-1.611-.237-1.09 0-1.981.22-2.72.416-.704.165-1.309.3-1.714.3-.36 0-.555-.136-.615-.223-.09-.131-.119-.518-.03-1.063.09-.545.337-1.155.42-1.423-.75-.116-1.493-.268-2.296-.553-1.008-.36-1.463-.956-1.463-1.5 0-.308.148-.58.374-.762.227-.193.523-.328.84-.375.719-.09 1.705-.185 2.556-.902l.015-.015.71-.577c.57-.463 1.145-1.109 1.145-2.009 0-.971-.764-1.495-1.322-1.747-.456-.207-.868-.328-1.227-.441-.692-.218-1.479-.559-1.794-.862-.138-.134-.211-.281-.211-.431 0-.164.09-.289.208-.364a.646.646 0 01.38-.118c.199 0 .412.052.608.145.39.181.844.303 1.215.316l.163.009c.272.009.491-.105.576-.25l-.002-.028c-.006-.007-.006-.014-.006-.03l-.114-.664-.048-.266c-.237-1.378-.43-3.534.17-4.897.15-.342.86-1.751 2.512-2.578C8.954.984 10.812.793 12.206.793z"/></svg></button>
-            <button type="button" aria-pressed="false" class="sz-btn" data-zone="pinterest" title="Pinterest safe zones"><svg viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.08 3.16 9.43 7.63 11.17-.11-.9-.2-2.29.04-3.28.22-.94 1.42-6.02 1.42-6.02s-.36-.73-.36-1.8c0-1.69.98-2.95 2.2-2.95 1.04 0 1.54.78 1.54 1.71 0 1.04-.66 2.6-1.01 4.05-.29 1.21.61 2.2 1.8 2.2 2.16 0 3.82-2.28 3.82-5.57 0-2.91-2.09-4.95-5.09-4.95-3.47 0-5.5 2.6-5.5 5.29 0 1.05.4 2.17.91 2.78.1.12.11.23.08.35l-.33 1.36c-.05.22-.18.27-.4.16-1.51-.7-2.45-2.9-2.45-4.68 0-3.81 2.77-7.31 7.98-7.31 4.19 0 7.45 2.99 7.45 6.98 0 4.17-2.63 7.52-6.28 7.52-1.23 0-2.38-.64-2.77-1.39l-.75 2.87c-.27 1.05-1 2.36-1.5 3.16.95.29 1.95.45 2.99.45 6.63 0 12-5.37 12-12S18.63 0 12 0z"/></svg></button>
-            <button type="button" aria-pressed="false" class="sz-btn" data-zone="linkedin" title="LinkedIn safe zones"><svg viewBox="0 0 24 24"><path d="M20.45 20.45h-3.55v-5.57c0-1.33-.03-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.36V9h3.41v1.56h.05c.47-.9 1.63-1.85 3.36-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.06 2.06 0 1 1 0-4.12 2.06 2.06 0 0 1 0 4.12zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.72v20.55C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.72C24 .77 23.2 0 22.22 0z"/></svg></button>
-          </div>
+
         </div>
         <small>Example with invented trips</small>
         <small id="teaser-attribution"></small>
@@ -108,8 +101,27 @@ app.innerHTML = `
           <label class="check"><input type="checkbox" id="mode-summary" checked><span>Show kilometres by means of transport</span></label>
           <label class="check"><input type="checkbox" id="arrange"><span>Arrange text elements freely</span></label>
           <p class="hint hidden" id="arrange-hint">Drag the dashed boxes in the preview. Arrow keys nudge the selected element, Shift for bigger steps.</p>
-          <button type="button" class="ghost hidden" id="arrange-reset">Reset positions</button>
-          <div id="arrange-tools" class="hidden">
+        </div>
+      </aside>
+      <section class="preview-column">
+                <div class="stage" id="stage">
+<div id="safezone-dock" class="hidden"><div class="dock-group">
+            <button type="button" class="sz-btn hidden" id="arrange-undo" title="Undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M12 5V1L4.5 7.5 12 14V9c4 0 7 2.4 8.4 6C19 11 16 5 12 5z"/></svg></button>
+            <button type="button" class="sz-btn hidden" id="arrange-redo" title="Redo" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="M12 5V1l7.5 6.5L12 14V9c-4 0-7 2.4-8.4 6C5 11 8 5 12 5z"/></svg></button>
+            <button type="button" class="sz-btn" id="arrange-reset" title="Reset positions" aria-label="Reset positions"><svg viewBox="0 0 24 24"><path d="M12 5a7 7 0 11-6.3 4H3.5A9 9 0 1012 3v2zm-7-2v5h5v-2H7.5V3H5z" transform="translate(0 1) scale(.9)"/></svg></button>
+          </div>
+  <button type="button" aria-pressed="false" class="sz-btn" data-zone="instagram" title="Instagram Reels safe zones"><svg viewBox="0 0 24 24"><path d="M12 2.2c3.2 0 3.6 0 4.8.1 1.2.1 1.8.2 2.2.4.6.2 1 .5 1.4.9.4.4.7.8.9 1.4.2.4.4 1 .4 2.2.1 1.2.1 1.6.1 4.8s0 3.6-.1 4.8c-.1 1.2-.2 1.8-.4 2.2-.2.6-.5 1-.9 1.4-.4.4-.8.7-1.4.9-.4.2-1 .4-2.2.4-1.2.1-1.6.1-4.8.1s-3.6 0-4.8-.1c-1.2-.1-1.8-.2-2.2-.4-.6-.2-1-.5-1.4-.9-.4-.4-.7-.8-.9-1.4-.2-.4-.4-1-.4-2.2-.1-1.2-.1-1.6-.1-4.8s0-3.6.1-4.8c.1-1.2.2-1.8.4-2.2.2-.6.5-1 .9-1.4.4-.4.8-.7 1.4-.9.4-.2 1-.4 2.2-.4 1.2-.1 1.6-.1 4.8-.1M12 0C8.7 0 8.3 0 7.1.1 5.8.2 5 .4 4.4.7c-.6.2-1.1.5-1.6 1-.5.5-.8 1-1 1.6-.3.6-.5 1.4-.6 2.7C0 8.3 0 8.7 0 12s0 3.7.1 5.1c.1 1.3.3 2.1.6 2.7.2.6.5 1.1 1 1.6.5.5 1 .8 1.6 1 .6.3 1.4.5 2.7.6 1.4.1 1.8.1 5.1.1s3.7 0 5.1-.1c1.3-.1 2.1-.3 2.7-.6.6-.2 1.1-.5 1.6-1 .5-.5.8-1 1-1.6.3-.6.5-1.4.6-2.7.1-1.4.1-1.8.1-5.1s0-3.7-.1-5.1c-.1-1.3-.3-2.1-.6-2.7-.2-.6-.5-1.1-1-1.6-.5-.5-1-.8-1.6-1-.6-.3-1.4-.5-2.7-.6C15.7 0 15.3 0 12 0zm0 5.8a6.2 6.2 0 100 12.4 6.2 6.2 0 000-12.4zM12 16a4 4 0 110-8 4 4 0 010 8zm6.4-11.8a1.4 1.4 0 100 2.9 1.4 1.4 0 000-2.9z"/></svg></button>
+  <button type="button" aria-pressed="false" class="sz-btn" data-zone="tiktok" title="TikTok safe zones"><svg viewBox="0 0 24 24"><path d="M19.6 6.7a5.1 5.1 0 01-3.5-4.4V1.6h-3.4v13.7a2.9 2.9 0 11-2.9-2.9c.3 0 .6 0 .9.1V8.9a6.3 6.3 0 00-.9-.1 6.4 6.4 0 106.4 6.4V8.6a8.4 8.4 0 004.9 1.5V6.8a5 5 0 01-1.5-.1z"/></svg></button>
+  <button type="button" aria-pressed="false" class="sz-btn" data-zone="youtube" title="YouTube Shorts safe zones"><svg viewBox="0 0 24 24"><path d="M23 7.2s-.2-1.6-.9-2.3c-.9-.9-1.9-.9-2.4-1C16.6 3.6 12 3.6 12 3.6s-4.6 0-7.7.3c-.5.1-1.5.1-2.4 1-.7.7-.9 2.3-.9 2.3S.8 9.1.8 11v1.8c0 1.9.2 3.8.2 3.8s.2 1.6.9 2.3c.9.9 2 .9 2.5 1 1.8.2 7.6.3 7.6.3s4.6 0 7.7-.3c.5-.1 1.5-.1 2.4-1 .7-.7.9-2.3.9-2.3s.2-1.9.2-3.8V11c0-1.9-.2-3.8-.2-3.8zM9.7 15.1V8.4l6.2 3.4-6.2 3.3z"/></svg></button>
+  <button type="button" aria-pressed="false" class="sz-btn" data-zone="facebook" title="Facebook Reels safe zones"><svg viewBox="0 0 24 24"><path d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.09 10.13 24v-8.44H7.08v-3.49h3.04V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.32l-.53 3.49h-2.8V24C19.62 23.1 24 18.1 24 12.07z"/></svg></button>
+  <button type="button" aria-pressed="false" class="sz-btn" data-zone="snapchat" title="Snapchat Spotlight safe zones"><svg viewBox="0 0 24 24"><path d="M12.206.793c.99 0 4.347.276 5.93 3.821.529 1.193.403 3.219.299 4.847l-.003.06c-.012.18-.022.345-.03.51.075.045.203.09.401.09.3-.016.659-.12 1.033-.301.165-.088.344-.104.464-.104.182 0 .272.074.331.15.06.075.104.163.104.266 0 .137-.067.297-.226.45-.317.304-.927.627-1.756.884-.401.123-1.004.287-1.48.452-.146.764-.583 2.191 1.674 3.899.656.496 1.85 1.145 3.316 1.377.36.057.669.211.867.412.164.168.262.385.262.616 0 .602-.45 1.156-1.367 1.484-.795.285-1.53.437-2.272.553-.157.371-.29.823-.326 1.198-.045.465-.012.96.074 1.35.029.135-.166.457-.78.457-.36 0-.88-.135-1.555-.3-.809-.196-1.71-.416-2.809-.416-.5 0-1.036.062-1.572.237-.314.104-.956.433-2.06.433-.978 0-1.645-.328-2.016-.433-.596-.194-1.132-.237-1.611-.237-1.09 0-1.981.22-2.72.416-.704.165-1.309.3-1.714.3-.36 0-.555-.136-.615-.223-.09-.131-.119-.518-.03-1.063.09-.545.337-1.155.42-1.423-.75-.116-1.493-.268-2.296-.553-1.008-.36-1.463-.956-1.463-1.5 0-.308.148-.58.374-.762.227-.193.523-.328.84-.375.719-.09 1.705-.185 2.556-.902l.015-.015.71-.577c.57-.463 1.145-1.109 1.145-2.009 0-.971-.764-1.495-1.322-1.747-.456-.207-.868-.328-1.227-.441-.692-.218-1.479-.559-1.794-.862-.138-.134-.211-.281-.211-.431 0-.164.09-.289.208-.364a.646.646 0 01.38-.118c.199 0 .412.052.608.145.39.181.844.303 1.215.316l.163.009c.272.009.491-.105.576-.25l-.002-.028c-.006-.007-.006-.014-.006-.03l-.114-.664-.048-.266c-.237-1.378-.43-3.534.17-4.897.15-.342.86-1.751 2.512-2.578C8.954.984 10.812.793 12.206.793z"/></svg></button>
+  <button type="button" aria-pressed="false" class="sz-btn" data-zone="pinterest" title="Pinterest safe zones"><svg viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.08 3.16 9.43 7.63 11.17-.11-.9-.2-2.29.04-3.28.22-.94 1.42-6.02 1.42-6.02s-.36-.73-.36-1.8c0-1.69.98-2.95 2.2-2.95 1.04 0 1.54.78 1.54 1.71 0 1.04-.66 2.6-1.01 4.05-.29 1.21.61 2.2 1.8 2.2 2.16 0 3.82-2.28 3.82-5.57 0-2.91-2.09-4.95-5.09-4.95-3.47 0-5.5 2.6-5.5 5.29 0 1.05.4 2.17.91 2.78.1.12.11.23.08.35l-.33 1.36c-.05.22-.18.27-.4.16-1.51-.7-2.45-2.9-2.45-4.68 0-3.81 2.77-7.31 7.98-7.31 4.19 0 7.45 2.99 7.45 6.98 0 4.17-2.63 7.52-6.28 7.52-1.23 0-2.38-.64-2.77-1.39l-.75 2.87c-.27 1.05-1 2.36-1.5 3.16.95.29 1.95.45 2.99.45 6.63 0 12-5.37 12-12S18.63 0 12 0z"/></svg></button>
+  <button type="button" aria-pressed="false" class="sz-btn" data-zone="linkedin" title="LinkedIn safe zones"><svg viewBox="0 0 24 24"><path d="M20.45 20.45h-3.55v-5.57c0-1.33-.03-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.36V9h3.41v1.56h.05c.47-.9 1.63-1.85 3.36-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.06 2.06 0 1 1 0-4.12 2.06 2.06 0 0 1 0 4.12zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.72v20.55C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.72C24 .77 23.2 0 22.22 0z"/></svg></button>
+</div>
+        </div>
+        <div class="preview-top"><div><p class="eyebrow">Preview</p><h2 id="summary"></h2></div><span id="length"></span></div>
+        <input id="scrub" type="range" min="0" max="1000" value="0">
+        <div id="arrange-tools" class="hidden">
             <div class="field"><span>Element</span><select id="el-select"><option value="km">Kilometre counter</option><option value="sub">Info line</option><option value="title">Title</option><option value="tripTo">TRIP TO line</option><option value="endCard">End card</option></select></div>
             <div class="field"><span>Color</span><input type="color" id="el-color"></div>
             <div class="field" id="el-scale-field"><span>Size</span><input type="range" id="el-scale" min="0.5" max="2" step="0.05" value="1"></div>
@@ -129,11 +141,7 @@ app.innerHTML = `
             </div>
             <input type="file" id="preset-file" accept=".json,application/json" hidden>
           </div>
-        </div>
-      </aside>
-      <section class="preview-column">
-        <div class="preview-top"><div><p class="eyebrow">Preview</p><h2 id="summary"></h2></div><span id="length"></span></div>
-        <input id="scrub" type="range" min="0" max="1000" value="0">
+
         <div class="export-row">
           <div><b id="export-format">MP4 · 1080 × 1920 · 9:16</b><small id="export-note">No sound, ready for Reels and Stories</small></div>
           <button class="primary" id="download">Create video</button>
@@ -185,6 +193,38 @@ const saveLayoutStore = () => localStorage.setItem('ttv-overlays', JSON.stringif
 function applyPositions(src) {
   for (const key of Object.keys(layoutStore.current)) delete layoutStore.current[key];
   Object.assign(layoutStore.current, src);
+}
+
+// Undo for overlay arrangement: snapshots are taken before each change begins.
+const undoStack = [];
+const redoStack = [];
+function pushUndo() {
+  undoStack.push(JSON.stringify(layoutStore.current));
+  if (undoStack.length > 30) undoStack.shift();
+  redoStack.length = 0;
+  updateUndoButtons();
+}
+function updateUndoButtons() {
+  $('#arrange-undo')?.classList.toggle('hidden', !undoStack.length);
+  $('#arrange-redo')?.classList.toggle('hidden', !redoStack.length);
+}
+function undoLayout() {
+  const snap = undoStack.pop();
+  if (snap === undefined) return;
+  redoStack.push(JSON.stringify(layoutStore.current));
+  applyPositions(JSON.parse(snap));
+  saveLayoutStore();
+  updateUndoButtons();
+  overlayEditor?.refresh();
+}
+function redoLayout() {
+  const snap = redoStack.pop();
+  if (snap === undefined) return;
+  undoStack.push(JSON.stringify(layoutStore.current));
+  applyPositions(JSON.parse(snap));
+  saveLayoutStore();
+  updateUndoButtons();
+  overlayEditor?.refresh();
 }
 const state = {
   files: [], plan: new Map(), choice: {}, confirmed: {}, places: [], namer: null,
@@ -250,7 +290,6 @@ function bind() {
   const syncArrange = () => {
     const on = $('#arrange').checked;
     $('#arrange-hint').classList.toggle('hidden', !on);
-    $('#arrange-reset').classList.toggle('hidden', !on);
     $('#arrange-tools').classList.toggle('hidden', !on);
     $('#edit-overlays').classList.toggle('active', on);
   $('#edit-overlays').setAttribute('aria-pressed', on);
@@ -267,11 +306,21 @@ function bind() {
     syncArrange();
   };
   $('#arrange-reset').onclick = () => {
+    pushUndo();
     applyPositions({});
     $('#preset-select').value = '';
     saveLayoutStore();
     scheduleRender();
   };
+  $('#arrange-undo').onclick = undoLayout;
+  $('#arrange-redo').onclick = redoLayout;
+  // Ctrl+Z undoes arrangement steps while the arrange mode is active.
+  document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || !$('#arrange').checked || /^(input|select|textarea)$/i.test(e.target.tagName)) return;
+    const key = e.key.toLowerCase();
+    if (key === 'z' && !e.shiftKey) { e.preventDefault(); undoLayout(); }
+    if ((key === 'z' && e.shiftKey) || key === 'y') { e.preventDefault(); redoLayout(); }
+  });
 
   // Layout presets: save, apply, delete, export and import named layouts.
   const presetSelect = $('#preset-select');
@@ -387,7 +436,7 @@ function bind() {
   elScaleH.addEventListener('input', () => applyElStyle('scaleH', Number(elScaleH.value)));
   const syncZoneUI = (zone) => {
     $('#safe-zones').value = zone || '';
-    for (const btn of document.querySelectorAll('.sz-btn')) {
+    for (const btn of document.querySelectorAll('.sz-btn[data-zone]')) {
     const on = btn.dataset.zone === zone;
     btn.classList.toggle('active', on);
     btn.setAttribute('aria-pressed', on);
@@ -401,7 +450,7 @@ function bind() {
     }
   };
   $('#safe-zones').addEventListener('change', (e) => setSafeZone(e.target.value || null));
-  for (const btn of document.querySelectorAll('.sz-btn')) {
+  for (const btn of document.querySelectorAll('.sz-btn[data-zone]')) {
     btn.onclick = () => setSafeZone(btn.classList.contains('active') ? null : btn.dataset.zone);
   }
   syncElControls();
@@ -450,6 +499,7 @@ async function showDemo() {
 }
 
 function resetProject() {
+  clearProject();
   setPlaying(false);
   Object.assign(state, { demo: false, files: [], choice: {}, confirmed: {}, homeRadius: 1.5, customDates: false, openPlaces: {} });
   for (const key of Object.keys(state.edits)) state.edits[key] = {};
@@ -536,7 +586,7 @@ async function openStudio(files) {
   $('#home').value = state.homeName;
   setupPeriod();
   $('#demo-note').classList.toggle('hidden', !state.demo);
-  $('.preview-top').after($('#phone'));
+  $('#stage').prepend($('#phone'));
   $('#empty').classList.add('hidden');
   $('#studio').classList.remove('hidden');
   $('#menu-open').classList.remove('hidden');
@@ -583,6 +633,33 @@ async function rebuild() {
   $('#file-count').textContent = `${state.files.length} ${tr(state.files.length === 1 ? 'file' : 'files')}`;
   $('#trip-count').textContent = `${state.trips.filter((t) => !t.hidden).length} ${tr('detected')}`;
   await updateRenderer();
+  scheduleSave();
+}
+
+// Project auto-save: everything needed to restore the session is written to
+// IndexedDB, debounced because rebuilds can come in bursts.
+let saveTimer = 0;
+function scheduleSave() {
+  if (state.demo) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const options = {};
+    for (const id of ['title', 'to-label', 'font', 'font-all', 'format', 'marker', 'camera', 'zoom', 'duration', 'labels', 'privacy', 'mode-summary', 'year', 'language', 'home']) {
+      const el = $('#' + id);
+      if (el) options[id] = el.type === 'checkbox' ? el.checked : el.value;
+    }
+    saveProject({
+      version: 1,
+      files: state.files,
+      edits: state.edits,
+      choice: state.choice,
+      confirmed: state.confirmed,
+      homeName: state.homeName,
+      customDates: state.customDates,
+      map: state.map,
+      options,
+    });
+  }, 800);
 }
 
 function renderMonths(from, to) {
@@ -666,6 +743,7 @@ async function updateRenderer() {
   });
   if (!overlayEditor) {
     overlayEditor = new OverlayEditor($('#canvas'), renderer, () => layoutStore.current, () => draw((+$('#scrub').value / 1000) * renderer.duration), () => setPlaying(false), saveLayoutStore);
+  overlayEditor.beforeChange = pushUndo;
     overlayEditor.onSelect = onEditorSelect;
     if ($('#arrange').checked) overlayEditor.enable();
   }
@@ -814,3 +892,30 @@ $('#language').value = pickLanguage(localStorage.getItem('language'), navigator.
 setLanguage($('#language').value);
 bind();
 startTeaser();
+restoreProject();
+
+// Brings back the auto-saved project after a reload, with all edits and settings.
+async function restoreProject() {
+  const saved = await loadProject();
+  if (!saved?.files?.length) return;
+  try {
+    Object.assign(state.edits, saved.edits || {});
+    state.choice = saved.choice || {};
+    state.confirmed = saved.confirmed || {};
+    state.customDates = !!saved.customDates;
+    state.map = saved.map || state.map;
+    await openStudio(saved.files);
+    // Apply the saved control values now that the studio exists.
+    for (const [id, value] of Object.entries(saved.options || {})) {
+      const el = $('#' + id);
+      if (!el) continue;
+      if (el.type === 'checkbox') el.checked = !!value;
+      else el.value = value;
+    }
+    if (saved.homeName) { state.homeName = saved.homeName; $('#home').value = saved.homeName; }
+    $('#dates').classList.toggle('hidden', !state.customDates);
+    await rebuild();
+  } catch (error) {
+    console.warn('Could not restore the saved project:', error);
+  }
+}

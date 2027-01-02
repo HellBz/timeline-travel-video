@@ -130,7 +130,7 @@ export class TravelRenderer {
     };
     // Font fallbacks: bundled fonts cover Latin/Cyrillic/Greek only. For CJK and
     // Indic scripts the system font of the viewer device steps in instead of tofu.
-    this.textFontStack = `${this.textFontStack}, system-ui, sans-serif`;
+    this.textFontStack = `${this.options.textFont}, system-ui, sans-serif`;
     this.titleFontStack = `${this.options.titleFont}, system-ui, serif`;
     this.trips = trips.filter((t) => !t.hidden && t.km >= 1);
     this.applyFormat();

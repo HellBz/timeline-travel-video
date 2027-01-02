@@ -134,6 +134,7 @@ export class OverlayEditor {
     e.preventDefault();
     this.pause?.();
     this.canvas.setPointerCapture(e.pointerId);
+    this.beforeChange?.();
     this.dragging = id;
     this.selected = id;
     this.onSelect?.(id);
@@ -212,6 +213,9 @@ export class OverlayEditor {
     const dirs = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     if (!dirs[e.key]) return;
     e.preventDefault();
+    // Keyboard nudges come in bursts; only snapshot the first of a series.
+    if (!this.lastNudge || performance.now() - this.lastNudge > 1200) this.beforeChange?.();
+    this.lastNudge = performance.now();
     const W = this.canvas.width, H = this.canvas.height;
     const cur = { ...this.anchor(this.selected) };
     this.positions()[this.selected] = {

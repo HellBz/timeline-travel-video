@@ -2,6 +2,8 @@
 export default {
   locale: "hi-IN",
   texts: {
+  'Redo': 'फिर से करें',
+  'Undo': 'पूर्ववत करें',
   'Cancel': 'रद्द करें',
     "Element": "तत्व",
     "Color": "रंग",

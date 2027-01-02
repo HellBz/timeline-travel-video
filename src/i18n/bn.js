@@ -2,6 +2,8 @@
 export default {
   locale: "bn-BD",
   texts: {
+  'Redo': 'আবার করুন',
+  'Undo': 'অনডু',
   'Cancel': 'আাতিল করুন',
     "Element": "উপাদান",
     "Color": "রং",

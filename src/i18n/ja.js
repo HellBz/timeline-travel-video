@@ -2,6 +2,8 @@
 export default {
   locale: "ja-JP",
   texts: {
+  'Redo': 'やり直し',
+  'Undo': '元に戻す',
   'Cancel': 'キャンセル',
     "Element": "要素",
     "Color": "色",

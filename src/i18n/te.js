@@ -2,6 +2,8 @@
 export default {
   locale: "te-IN",
   texts: {
+  'Redo': 'మళ్ళీ చేయి',
+  'Undo': 'రద్దుచేయి',
   'Cancel': 'రద్దు చేయండి',
     "Element": "మూలకం",
     "Color": "రంగు",
