@@ -544,11 +544,11 @@ export class TravelRenderer {
         c.moveTo(x + 30 * u, winBottom + 8 * u);
         c.lineTo(x + w - 30 * u, winBottom + 8 * u);
         c.stroke();
-        this.drawModeSummary(W / 2, winBottom + 52 * u, u);
+        this.drawModeSummary(cardX, winBottom + 52 * u, u);
       }
     } else {
       this.trips.forEach((trip, i) => drawRow(trip, y + 75 * u + i * rowH));
-      if (this.options.modes && this.trips.length <= 4) this.drawModeSummary(W / 2, y + (135 + this.trips.length * 92) * u, u);
+      if (this.options.modes && this.trips.length <= 4) this.drawModeSummary(cardX, y + (135 + this.trips.length * 92) * u, u);
     }
     c.restore();
   }
