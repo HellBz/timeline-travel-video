@@ -13,10 +13,9 @@ export function hav(a, b) {
 }
 
 function wall(iso) {
-  if (/Z$/i.test(iso)) {
-    const d = new Date(iso);
-    return d.getTime() - d.getTimezoneOffset() * 60e3;
-  }
+  // Wall-clock at the place, not the viewer: parse the string's own time component
+  // instead of converting through the browser timezone. Otherwise day boundaries
+  // shift with the viewer's location and trips group differently per user.
   return Date.parse(iso.slice(0, 19) + 'Z');
 }
 

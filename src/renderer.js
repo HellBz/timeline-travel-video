@@ -81,11 +81,13 @@ const ICONS = {
 
 // Movable overlay elements, positions as fractions of canvas width/height.
 // x: 0.5 = horizontally centred, y: fraction of the height (the design height is 1920 units).
+// Defaults keep clear of the worst organic safe zones: top bars reach ~y240,
+// caption zones start ~y1430 (TikTok/IG/YT); only Pinterest dips lower.
 export const OVERLAY_DEFAULTS = {
-  km: { x: 0.5, y: 178 / 1920 },
-  sub: { x: 0.5, y: 232 / 1920 },
-  title: { x: 0.5, y: 312 / 1920 },
-  tripTo: { x: 0.5, y: (1920 - 205) / 1920 },
+  km: { x: 0.5, y: 250 / 1920 },
+  sub: { x: 0.5, y: 304 / 1920 },
+  title: { x: 0.5, y: 384 / 1920 },
+  tripTo: { x: 0.5, y: 1400 / 1920 },
   endCard: { x: 0.5, y: 1060 / 1920 },
 };
 
@@ -126,6 +128,10 @@ export class TravelRenderer {
       title: 'My Travel Timeline', titleFont: 'TravelSerif', textFont: 'Inter', marker: 'point', camera: 'normal',
       zoom: 1, duration: 'auto', privacy: true, modes: true, labels: 'end', format: 'portrait', toLabel: '', ...options,
     };
+    // Font fallbacks: bundled fonts cover Latin/Cyrillic/Greek only. For CJK and
+    // Indic scripts the system font of the viewer device steps in instead of tofu.
+    this.textFontStack = `${this.textFontStack}, system-ui, sans-serif`;
+    this.titleFontStack = `${this.options.titleFont}, system-ui, serif`;
     this.trips = trips.filter((t) => !t.hidden && t.km >= 1);
     this.applyFormat();
     this.prepareGeometry();
@@ -423,7 +429,7 @@ export class TravelRenderer {
       .map((p) => ({ ...p, name: edited.get(p.name)?.text || p.name }))
       .sort((a, b) => b.priority - a.priority);
     const c = this.ctx, boxes = [], u = this.u;
-    c.font = `650 ${27 * u}px ${this.options.textFont}`;
+    c.font = `650 ${27 * u}px ${this.textFontStack}`;
     for (const place of unique) {
       if (!place?.p) continue;
       const [x, y] = this.project(place.p);
@@ -460,20 +466,20 @@ export class TravelRenderer {
     const [kmX, kmY] = this.pos('km');
     const kmStyle = this.style('km');
     c.fillStyle = kmStyle.color || '#ffd166';
-    c.font = `750 ${118 * kmStyle.scale * u}px ${this.options.textFont}`;
+    c.font = `750 ${118 * kmStyle.scale * u}px ${this.textFontStack}`;
     const km = kmText(state.doneKm);
     c.fillText(km, kmX, kmY);
     this.hitBox('km', kmX, kmY, c.measureText(km).width, 118 * kmStyle.scale * u);
     const subStyle = this.style('sub');
     c.fillStyle = subStyle.color || '#fff';
-    c.font = `600 ${34 * subStyle.scale * u}px ${this.options.textFont}`;
+    c.font = `600 ${34 * subStyle.scale * u}px ${this.textFontStack}`;
     const sub = state.active ? `${state.active.trip.name} · ${formatDates(state.active.trip.t0, state.active.trip.t1)}` : `${this.trips.length} ${tr(this.trips.length === 1 ? 'Trip' : 'Trips')}`;
     const [subX, subY] = this.pos('sub');
     c.fillText(sub, subX, subY);
     this.hitBox('sub', subX, subY, c.measureText(sub).width, 34 * subStyle.scale * u);
     if (this.options.title) {
       const titleStyle = this.style('title');
-      const font = this.options.titleFont;
+      const font = this.titleFontStack;
       c.font = `${50 * u}px ${font}`;
       const baseSize = Math.min(50 * u, Math.floor((50 * u * (W - 120 * u)) / c.measureText(this.options.title).width));
       c.font = `${baseSize * titleStyle.scale}px ${font}`;
@@ -484,7 +490,7 @@ export class TravelRenderer {
     }
     if (state.active) {
       const toStyle = this.style('tripTo');
-      c.font = `700 ${48 * toStyle.scale * u}px ${this.options.textFont}`;
+      c.font = `700 ${48 * toStyle.scale * u}px ${this.textFontStack}`;
       c.fillStyle = toStyle.color || '#fff';
       const tripTo = `${this.options.toLabel || tr('TRIP TO')} `;
       const [toX, toY] = this.pos('tripTo');
@@ -498,7 +504,7 @@ export class TravelRenderer {
     const attr = MAPS[this.provider].attribution;
     if (attr && this.options.attribution !== 'description' && t >= this.duration - this.endSeconds) {
       c.fillStyle = 'rgba(255,255,255,.72)';
-      c.font = `450 ${18 * u}px ${this.options.textFont}`;
+      c.font = `450 ${18 * u}px ${this.textFontStack}`;
       c.fillText(attr, W / 2, H - 48 * u);
     }
   }
@@ -532,14 +538,14 @@ export class TravelRenderer {
       c.beginPath(); c.arc(x + 46 * u, yy - 8 * u, 13 * u, 0, Math.PI * 2); c.fill();
       c.textAlign = 'left';
       c.fillStyle = '#fff';
-      c.font = `650 ${37 * u}px ${this.options.textFont}`;
+      c.font = `650 ${37 * u}px ${this.textFontStack}`;
       c.fillText(trip.name, x + 76 * u, yy);
       c.fillStyle = '#bfc7d6';
-      c.font = `450 ${24 * u}px ${this.options.textFont}`;
+      c.font = `450 ${24 * u}px ${this.textFontStack}`;
       c.fillText(formatDates(trip.t0, trip.t1), x + 76 * u, yy + 31 * u);
       c.textAlign = 'right';
       c.fillStyle = accent;
-      c.font = `700 ${38 * u}px ${this.options.textFont}`;
+      c.font = `700 ${38 * u}px ${this.textFontStack}`;
       c.fillText(kmText(trip.km), x + w - 36 * u, yy + 7 * u);
     };
     if (scrolling) {
@@ -583,7 +589,7 @@ export class TravelRenderer {
       .map(([m, km]) => `${tr(names[m] || 'Other')} ${kmText(km)}`).join('  ·  ');
     c.textAlign = 'center';
     c.fillStyle = '#c1cad7';
-    c.font = `500 ${21 * u}px ${this.options.textFont}`;
+    c.font = `500 ${21 * u}px ${this.textFontStack}`;
     c.fillText(text, cx, yy);
   }
 }

@@ -45,6 +45,7 @@ export class OverlayEditor {
     canvas.addEventListener('pointerdown', (e) => this.onDown(e));
     canvas.addEventListener('pointermove', (e) => this.onMove(e));
     canvas.addEventListener('pointerup', (e) => this.onUp(e));
+    canvas.addEventListener('pointercancel', (e) => this.onCancel(e));
     canvas.addEventListener('keydown', (e) => this.onKey(e));
   }
 
@@ -103,9 +104,16 @@ export class OverlayEditor {
     return out;
   }
 
+  // Touch targets need padding in CSS pixels, not canvas pixels: on a phone the
+  // preview is displayed far below its internal resolution.
+  cssToCanvas() {
+    const rect = this.canvas.getBoundingClientRect();
+    return rect.width ? this.canvas.width / rect.width : 1;
+  }
+
   hit(x, y) {
     const all = this.boxes();
-    const pad = 8 * this.renderer.u;
+    const pad = Math.max(8 * this.renderer.u, 22 * this.cssToCanvas());
     // Smaller boxes first so overlapping elements stay grabbable.
     const ids = Object.keys(all).filter((id) => all[id]).sort((a, b) => all[a][2] * all[a][3] - all[b][2] * all[b][3]);
     return ids.find((id) => {
@@ -119,7 +127,7 @@ export class OverlayEditor {
   }
 
   onDown(e) {
-    if (!this.active) return;
+    if (!this.active || !e.isPrimary) return;
     const [x, y] = this.toCanvas(e);
     const id = this.hit(x, y);
     if (!id) return;
@@ -136,7 +144,7 @@ export class OverlayEditor {
   }
 
   onMove(e) {
-    if (!this.active) return;
+    if (!this.active || !e.isPrimary) return;
     if (!this.dragging) {
       const [x, y] = this.toCanvas(e);
       this.canvas.style.cursor = this.hit(x, y) ? 'grab' : '';
@@ -150,18 +158,19 @@ export class OverlayEditor {
     // Element-to-element alignment wins over the canvas guides: snap the anchor
     // to the anchor lines of every other element, visible or ghosted.
     let snapX = null, snapY = null, fromX = null, fromY = null;
+    const snapPx = 12 * this.cssToCanvas();
     for (const id of Object.keys(OVERLAY_DEFAULTS)) {
       if (id === this.dragging) continue;
       const o = this.anchor(id);
-      if (snapX === null && Math.abs(fx - o.x) < 16 / W) { snapX = o.x; fromX = id; }
-      if (snapY === null && Math.abs(fy - o.y) < 16 / H) { snapY = o.y; fromY = id; }
+      if (snapX === null && Math.abs(fx - o.x) < snapPx / W) { snapX = o.x; fromX = id; }
+      if (snapY === null && Math.abs(fy - o.y) < snapPx / H) { snapY = o.y; fromY = id; }
     }
     if (snapX !== null) {
       fx = snapX;
       this.guides.push({ dir: 'v', pos: snapX, kind: 'el', other: fromX });
     } else {
       for (const g of [0.5, 1 / 3, 2 / 3]) {
-        if (Math.abs(fx - g) < 14 / W) { fx = g; this.guides.push({ dir: 'v', pos: g, kind: 'canvas' }); break; }
+        if (Math.abs(fx - g) < snapPx / W) { fx = g; this.guides.push({ dir: 'v', pos: g, kind: 'canvas' }); break; }
       }
     }
     if (snapY !== null) {
@@ -169,7 +178,7 @@ export class OverlayEditor {
       this.guides.push({ dir: 'h', pos: snapY, kind: 'el', other: fromY });
     } else {
       for (const g of [0.5, 1 / 3, 2 / 3]) {
-        if (Math.abs(fy - g) < 14 / H) { fy = g; this.guides.push({ dir: 'h', pos: g, kind: 'canvas' }); break; }
+        if (Math.abs(fy - g) < snapPx / H) { fy = g; this.guides.push({ dir: 'h', pos: g, kind: 'canvas' }); break; }
       }
     }
     fx = Math.max(0.02, Math.min(0.98, fx));
@@ -184,6 +193,15 @@ export class OverlayEditor {
       this.guides = [];
       this.canvas.style.cursor = '';
       this.persist?.();
+      this.refresh();
+    }
+  }
+
+  onCancel() {
+    if (this.dragging) {
+      this.dragging = null;
+      this.guides = [];
+      this.canvas.style.cursor = '';
       this.refresh();
     }
   }
@@ -219,15 +237,19 @@ export class OverlayEditor {
     const all = this.boxes();
     c.save();
     // Platform safe zones only make sense for vertical videos.
+    let zones = null;
     if (this.safeZones && SAFE_ZONES[this.safeZones] && H > W) {
+      zones = SAFE_ZONES[this.safeZones].map(([zx, zy, zw, zh]) => [zx * u, zy * u, zw * u, zh * u]);
       c.fillStyle = 'rgba(255,60,90,.16)';
-      for (const [zx, zy, zw, zh] of SAFE_ZONES[this.safeZones]) c.fillRect(zx * u, zy * u, zw * u, zh * u);
+      for (const z of zones) c.fillRect(...z);
       c.strokeStyle = 'rgba(255,60,90,.5)';
       c.lineWidth = 1.5 * u;
       c.setLineDash([6 * u, 5 * u]);
-      for (const [zx, zy, zw, zh] of SAFE_ZONES[this.safeZones]) c.strokeRect(zx * u, zy * u, zw * u, zh * u);
+      for (const z of zones) c.strokeRect(...z);
       c.setLineDash([]);
     }
+    const inZone = (box) => zones && zones.some(([zx, zy, zw, zh]) =>
+      box[0] < zx + zw && box[0] + box[2] > zx && box[1] < zy + zh && box[1] + box[3] > zy);
     for (const [id, box] of Object.entries(all)) {
       if (!box) continue;
       const visible = !!this.renderer.hitBoxes?.[id];
@@ -235,9 +257,17 @@ export class OverlayEditor {
       c.save();
       c.setLineDash(isSnapSource ? [] : [8 * u, 6 * u]);
       c.lineWidth = 2.5 * u;
-      c.strokeStyle = id === this.selected ? '#ffd166' : isSnapSource ? '#ff5d8f' : visible ? 'rgba(255,255,255,.75)' : 'rgba(255,255,255,.4)';
+      const danger = zones && inZone(box) && visible;
+      c.strokeStyle = danger ? '#ffab2e' : id === this.selected ? '#ffd166' : isSnapSource ? '#ff5d8f' : visible ? 'rgba(255,255,255,.75)' : 'rgba(255,255,255,.4)';
       c.strokeRect(box[0], box[1], box[2], box[3]);
       c.setLineDash([]);
+      if (danger) {
+        c.fillStyle = '#ffab2e';
+        c.font = `700 ${22 * u}px Inter`;
+        c.textAlign = 'left';
+        c.textBaseline = 'middle';
+        c.fillText('⚠', box[0] + box[2] - 24 * u, box[1] + 16 * u);
+      }
       const label = tr(NAMES[id]);
       c.font = `600 ${20 * u}px Inter`;
       const tw = c.measureText(label).width + 18 * u;
